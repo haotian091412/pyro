@@ -2,6 +2,7 @@ import torch
 import pyro
 import pyro.distributions as dist
 from pyro.infer import SVI, Trace_ELBO, Predictive
+from pyro.infer.autoguide import AutoNormal
 from pyro.optim import Adam
 from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS
@@ -12,25 +13,17 @@ CORS(app)
 
 torch.set_default_dtype(torch.float32)
 
+current_prior_scale = 1.0
+current_noise_scale = 0.1
 
-class BayesianRegression:
-    def __init__(self, prior_scale=1.0, noise_scale=0.1):
-        self.prior_scale = prior_scale
-        self.noise_scale = noise_scale
-        self.guide = None
-        self.X = None
-        self.y = None
 
-    def model(self, X, y=None):
+def create_model(prior_scale, noise_scale):
+    def model(X, y=None):
         D = X.shape[1] if len(X.shape) > 1 else 1
 
-        weight_prior_scale = self.prior_scale
-        bias_prior_scale = self.prior_scale
-
-        w = pyro.sample("w", dist.Normal(torch.zeros(D), weight_prior_scale * torch.ones(D)).to_event(1))
-        b = pyro.sample("b", dist.Normal(0.0, bias_prior_scale))
-
-        sigma = pyro.sample("sigma", dist.HalfNormal(self.noise_scale))
+        w = pyro.sample("w", dist.Normal(torch.zeros(D), prior_scale * torch.ones(D)).to_event(1))
+        b = pyro.sample("b", dist.Normal(0.0, prior_scale))
+        sigma = pyro.sample("sigma", dist.HalfNormal(noise_scale))
 
         mean = torch.matmul(X, w) + b
 
@@ -38,64 +31,7 @@ class BayesianRegression:
             pyro.sample("y", dist.Normal(mean, sigma), obs=y)
 
         return mean
-
-    def guide(self, X, y=None):
-        D = X.shape[1] if len(X.shape) > 1 else 1
-
-        loc_w = pyro.param("loc_w", torch.zeros(D))
-        scale_w = pyro.param("scale_w", 0.1 * torch.ones(D), constraint=dist.constraints.positive)
-        loc_b = pyro.param("loc_b", torch.tensor(0.0))
-        scale_b = pyro.param("scale_b", torch.tensor(0.1), constraint=dist.constraints.positive)
-        loc_log_sigma = pyro.param("loc_log_sigma", torch.tensor(0.0))
-        scale_log_sigma = pyro.param("scale_log_sigma", torch.tensor(0.1), constraint=dist.constraints.positive)
-
-        pyro.sample("w", dist.Normal(loc_w, scale_w).to_event(1))
-        pyro.sample("b", dist.Normal(loc_b, scale_b))
-        sigma_dist = dist.TransformedDistribution(
-            dist.Normal(loc_log_sigma, scale_log_sigma),
-            dist.transforms.ExpTransform()
-        )
-        pyro.sample("sigma", sigma_dist)
-
-    def train(self, X, y, num_epochs=1000, lr=0.01):
-        self.X = X
-        self.y = y
-
-        pyro.clear_param_store()
-
-        optim = Adam({"lr": lr})
-        elbo = Trace_ELBO()
-        svi = SVI(self.model, self.guide, optim, loss=elbo)
-
-        losses = []
-        for epoch in range(num_epochs):
-            loss = svi.step(X, y)
-            losses.append(loss)
-
-        return losses
-
-    def predict(self, X_new, num_samples=100):
-        predictive = Predictive(self.model, guide=self.guide, num_samples=num_samples)
-        samples = predictive(X_new)
-        return samples
-
-    def get_posterior_stats(self, X_new, num_samples=100):
-        samples = self.predict(X_new, num_samples)
-        y_samples = samples["y"]
-
-        mean_pred = y_samples.mean(dim=0)
-        std_pred = y_samples.std(dim=0)
-
-        lower_95 = torch.quantile(y_samples, 0.025, dim=0)
-        upper_95 = torch.quantile(y_samples, 0.975, dim=0)
-
-        return {
-            "mean": mean_pred.detach().numpy().tolist(),
-            "std": std_pred.detach().numpy().tolist(),
-            "lower_95": lower_95.detach().numpy().tolist(),
-            "upper_95": upper_95.detach().numpy().tolist(),
-            "samples": y_samples.detach().numpy().tolist()
-        }
+    return model
 
 
 def generate_data(num_points=50, noise=0.3):
@@ -111,7 +47,7 @@ def generate_data(num_points=50, noise=0.3):
     return X_tensor, y_tensor, X.tolist(), y.tolist()
 
 
-model = None
+trained_guide = None
 X_data = None
 y_data = None
 X_list = None
@@ -120,7 +56,7 @@ y_list = None
 
 @app.route('/api/train', methods=['POST'])
 def train():
-    global model, X_data, y_data, X_list, y_list
+    global trained_guide, X_data, y_data, X_list, y_list, current_prior_scale, current_noise_scale
 
     data = request.json
     prior_scale = data.get('prior_scale', 1.0)
@@ -128,10 +64,27 @@ def train():
     num_epochs = data.get('num_epochs', 1000)
     lr = data.get('lr', 0.01)
 
+    current_prior_scale = prior_scale
+    current_noise_scale = noise_scale
+
     X_data, y_data, X_list, y_list = generate_data()
 
-    model = BayesianRegression(prior_scale=prior_scale, noise_scale=noise_scale)
-    losses = model.train(X_data, y_data, num_epochs=num_epochs, lr=lr)
+    model = create_model(prior_scale, noise_scale)
+
+    pyro.clear_param_store()
+
+    guide = AutoNormal(model)
+
+    optim = Adam({"lr": lr})
+    elbo = Trace_ELBO()
+    svi = SVI(model, guide, optim, loss=elbo)
+
+    losses = []
+    for epoch in range(num_epochs):
+        loss = svi.step(X_data, y_data)
+        losses.append(loss)
+
+    trained_guide = guide
 
     return jsonify({
         'success': True,
@@ -143,27 +96,37 @@ def train():
 
 @app.route('/api/predict', methods=['POST'])
 def predict():
-    global model
+    global trained_guide, current_prior_scale, current_noise_scale
 
-    if model is None:
+    if trained_guide is None:
         return jsonify({'error': 'Model not trained yet'}), 400
 
     data = request.json
     num_samples = data.get('num_samples', 100)
 
+    model = create_model(current_prior_scale, current_noise_scale)
+
     X_new = np.linspace(-4, 4, 100)
     X_new_tensor = torch.tensor(X_new, dtype=torch.float32).reshape(-1, 1)
 
-    stats = model.get_posterior_stats(X_new_tensor, num_samples=num_samples)
+    predictive = Predictive(model, guide=trained_guide, num_samples=num_samples)
+    samples = predictive(X_new_tensor)
+    y_samples = samples["y"]
+
+    mean_pred = y_samples.mean(dim=0)
+    std_pred = y_samples.std(dim=0)
+
+    lower_95 = torch.quantile(y_samples, 0.025, dim=0)
+    upper_95 = torch.quantile(y_samples, 0.975, dim=0)
 
     return jsonify({
         'success': True,
         'X_new': X_new.tolist(),
-        'mean': stats['mean'],
-        'std': stats['std'],
-        'lower_95': stats['lower_95'],
-        'upper_95': stats['upper_95'],
-        'samples': stats['samples'],
+        'mean': mean_pred.detach().numpy().tolist(),
+        'std': std_pred.detach().numpy().tolist(),
+        'lower_95': lower_95.detach().numpy().tolist(),
+        'upper_95': upper_95.detach().numpy().tolist(),
+        'samples': y_samples.detach().numpy().tolist(),
         'X_data': X_list,
         'y_data': y_list
     })
