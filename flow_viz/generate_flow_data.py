@@ -7,9 +7,9 @@ class SimpleFlowGenerator:
     def __init__(self, seed: int = 42):
         np.random.seed(seed)
     
-    def generate_base_distribution(self, num_samples: int = 200) -> np.ndarray:
+    def generate_base_distribution(self, num_samples: int = 100) -> np.ndarray:
         mean = np.zeros(3)
-        cov = np.eye(3)
+        cov = np.eye(3) * 2.0
         return np.random.multivariate_normal(mean, cov, num_samples)
     
     def affine_transform(self, x: np.ndarray, shift: np.ndarray, scale: np.ndarray) -> np.ndarray:
@@ -37,24 +37,34 @@ class SimpleFlowGenerator:
         R = Rz @ Ry @ Rx
         return x @ R.T
     
-    def sigmoid_transform(self, x: np.ndarray, scale: float = 4.0) -> np.ndarray:
+    def sigmoid_transform(self, x: np.ndarray, scale: float = 6.0) -> np.ndarray:
         return scale * (1.0 / (1.0 + np.exp(-x))) - scale / 2.0
     
-    def tanh_transform(self, x: np.ndarray, scale: float = 3.0) -> np.ndarray:
-        return scale * np.tanh(x / 2.0)
+    def tanh_transform(self, x: np.ndarray, scale: float = 4.0) -> np.ndarray:
+        return scale * np.tanh(x / 1.5)
     
-    def shear_transform(self, x: np.ndarray, shear_factor: float = 0.5) -> np.ndarray:
+    def shear_transform(self, x: np.ndarray, shear_factor: float = 0.6) -> np.ndarray:
         shear_matrix = np.array([
             [1, shear_factor, 0],
             [0, 1, 0],
-            [shear_factor * 0.3, 0, 1]
+            [shear_factor * 0.4, 0, 1]
         ])
         return x @ shear_matrix.T
     
     def scaling_transform(self, x: np.ndarray, factors: np.ndarray) -> np.ndarray:
         return x * factors
     
-    def generate_flow_data(self, num_samples: int = 200, num_layers: int = 5) -> Dict[str, Any]:
+    def twist_transform(self, x: np.ndarray, strength: float = 0.3) -> np.ndarray:
+        result = x.copy()
+        for i in range(x.shape[0]):
+            z = x[i, 2]
+            angle = z * strength
+            c, s = np.cos(angle), np.sin(angle)
+            result[i, 0] = x[i, 0] * c - x[i, 1] * s
+            result[i, 1] = x[i, 0] * s + x[i, 1] * c
+        return result
+    
+    def generate_flow_data(self, num_samples: int = 80, num_layers: int = 5) -> Dict[str, Any]:
         x = self.generate_base_distribution(num_samples)
         
         layers_data = []
@@ -71,37 +81,37 @@ class SimpleFlowGenerator:
             {
                 "name": "Affine Transform 1",
                 "type": "AffineTransform",
-                "func": lambda x: self.affine_transform(x, np.array([0.5, -0.3, 0.2]), np.array([1.2, 0.9, 1.1]))
+                "func": lambda x: self.affine_transform(x, np.array([1.0, -0.8, 0.5]), np.array([1.3, 0.9, 1.2]))
             },
             {
                 "name": "Rotation Transform",
                 "type": "RotationTransform",
-                "func": lambda x: self.rotation_transform_3d(x, 0.3, 0.5, 0.2)
+                "func": lambda x: self.rotation_transform_3d(x, 0.4, 0.6, 0.3)
+            },
+            {
+                "name": "Twist Transform",
+                "type": "TwistTransform",
+                "func": lambda x: self.twist_transform(x, 0.4)
             },
             {
                 "name": "Sigmoid Transform",
                 "type": "SigmoidTransform",
-                "func": lambda x: self.sigmoid_transform(x, 4.0)
+                "func": lambda x: self.sigmoid_transform(x, 6.0)
             },
             {
                 "name": "Shear Transform",
                 "type": "ShearTransform",
-                "func": lambda x: self.shear_transform(x, 0.4)
+                "func": lambda x: self.shear_transform(x, 0.5)
             },
             {
                 "name": "Tanh Transform",
                 "type": "TanhTransform",
-                "func": lambda x: self.tanh_transform(x, 3.0)
+                "func": lambda x: self.tanh_transform(x, 4.0)
             },
             {
                 "name": "Scaling Transform",
                 "type": "ScalingTransform",
-                "func": lambda x: self.scaling_transform(x, np.array([0.8, 1.3, 0.9]))
-            },
-            {
-                "name": "Affine Transform 2",
-                "type": "AffineTransform",
-                "func": lambda x: self.affine_transform(x, np.array([-0.2, 0.4, 0.1]), np.array([1.0, 0.8, 1.2]))
+                "func": lambda x: self.scaling_transform(x, np.array([0.7, 1.4, 0.8]))
             }
         ]
         
@@ -128,7 +138,7 @@ class SimpleFlowGenerator:
         return {
             "num_layers": len(layers_data),
             "num_points": num_samples,
-            "base_distribution": "MultivariateNormal (mean=0, cov=I)",
+            "base_distribution": "MultivariateNormal (mean=0, cov=2I)",
             "layers": layers_data,
             "trajectories": trajectories
         }
@@ -144,7 +154,7 @@ if __name__ == "__main__":
     print("Generating flow transformation data...")
     
     generator = SimpleFlowGenerator(seed=42)
-    data = generator.generate_flow_data(num_samples=300, num_layers=6)
+    data = generator.generate_flow_data(num_samples=80, num_layers=5)
     
     output_file = "/Users/haotianma/Documents/gsb_project/solo/6/pyro/flow_viz/flow_data.json"
     save_to_json(data, output_file)

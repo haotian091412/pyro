@@ -546,33 +546,69 @@
             return color;
         }
         
-        function createPointCloud(points, color, size, opacity = 1.0) {
-            const geometry = new THREE.BufferGeometry();
-            const positions = new Float32Array(points.length * 3);
-            const colors = new Float32Array(points.length * 3);
+        function createPointCloud(points, baseColor, size, opacity = 1.0) {
+            const group = new THREE.Group();
+            
+            const sphereGeometry = new THREE.SphereGeometry(size * 0.15, 8, 8);
+            
+            const instancedMesh = new THREE.InstancedMesh(
+                sphereGeometry,
+                null,
+                points.length
+            );
+            
+            const dummy = new THREE.Object3D();
+            const colorAttribute = new Float32Array(points.length * 3);
             
             for (let i = 0; i < points.length; i++) {
-                positions[i * 3] = points[i][0];
-                positions[i * 3 + 1] = points[i][1];
-                positions[i * 3 + 2] = points[i][2];
+                dummy.position.set(points[i][0], points[i][1], points[i][2]);
+                dummy.updateMatrix();
+                instancedMesh.setMatrixAt(i, dummy.matrix);
                 
-                colors[i * 3] = color.r;
-                colors[i * 3 + 1] = color.g;
-                colors[i * 3 + 2] = color.b;
+                const hue = (i / points.length) * 0.3 + 0.55;
+                const saturation = 0.7 + Math.random() * 0.3;
+                const lightness = 0.4 + Math.random() * 0.3;
+                
+                const pointColor = new THREE.Color();
+                pointColor.setHSL(hue, saturation, lightness);
+                
+                colorAttribute[i * 3] = pointColor.r;
+                colorAttribute[i * 3 + 1] = pointColor.g;
+                colorAttribute[i * 3 + 2] = pointColor.b;
             }
             
-            geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-            geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-            
-            const material = new THREE.PointsMaterial({
-                size: size,
-                vertexColors: true,
+            const material = new THREE.MeshPhongMaterial({
+                color: baseColor,
                 transparent: opacity < 1.0,
                 opacity: opacity,
-                sizeAttenuation: true
+                shininess: 100,
+                specular: 0x444444,
+                vertexColors: false
             });
             
-            return new THREE.Points(geometry, material);
+            instancedMesh.material = material;
+            instancedMesh.instanceColor = new THREE.InstancedBufferAttribute(colorAttribute, 3);
+            instancedMesh.instanceMatrix.needsUpdate = true;
+            
+            group.add(instancedMesh);
+            
+            const glowMaterial = new THREE.MeshBasicMaterial({
+                color: baseColor,
+                transparent: true,
+                opacity: opacity * 0.3
+            });
+            const glowGeometry = new THREE.SphereGeometry(size * 0.25, 8, 8);
+            const glowInstanced = new THREE.InstancedMesh(glowGeometry, glowMaterial, points.length);
+            
+            for (let i = 0; i < points.length; i++) {
+                dummy.position.set(points[i][0], points[i][1], points[i][2]);
+                dummy.updateMatrix();
+                glowInstanced.setMatrixAt(i, dummy.matrix);
+            }
+            glowInstanced.instanceMatrix.needsUpdate = true;
+            group.add(glowInstanced);
+            
+            return group;
         }
         
         function createTrajectoryLine(trajectory, color, opacity) {
@@ -599,18 +635,42 @@
             });
         }
         
+        function disposeGroup(group) {
+            if (!group) return;
+            
+            group.traverse((child) => {
+                if (child.isInstancedMesh) {
+                    child.geometry.dispose();
+                    if (child.material) {
+                        if (Array.isArray(child.material)) {
+                            child.material.forEach(m => m.dispose());
+                        } else {
+                            child.material.dispose();
+                        }
+                    }
+                } else if (child.isMesh) {
+                    child.geometry.dispose();
+                    if (child.material) {
+                        if (Array.isArray(child.material)) {
+                            child.material.forEach(m => m.dispose());
+                        } else {
+                            child.material.dispose();
+                        }
+                    }
+                }
+            });
+        }
+        
         function clearScene() {
             if (currentPoints) {
                 scene.remove(currentPoints);
-                currentPoints.geometry.dispose();
-                currentPoints.material.dispose();
+                disposeGroup(currentPoints);
                 currentPoints = null;
             }
             
             ghostPoints.forEach(points => {
                 scene.remove(points);
-                points.geometry.dispose();
-                points.material.dispose();
+                disposeGroup(points);
             });
             ghostPoints = [];
             
