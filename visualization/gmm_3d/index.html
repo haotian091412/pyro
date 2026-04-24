@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Gaussian Mixture Model Visualization</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #1a1a2e;
+            color: #eee;
+            overflow: hidden;
+        }
+        
+        #container {
+            display: flex;
+            height: 100vh;
+        }
+        
+        #canvas-container {
+            flex: 1;
+            position: relative;
+        }
+        
+        #sidebar {
+            width: 340px;
+            background-color: #16213e;
+            padding: 20px;
+            overflow-y: auto;
+            border-left: 1px solid #0f3460;
+        }
+        
+        h1 {
+            font-size: 24px;
+            margin-bottom: 20px;
+            color: #e94560;
+            text-align: center;
+        }
+        
+        h2 {
+            font-size: 18px;
+            margin: 20px 0 10px 0;
+            color: #00d9ff;
+            border-bottom: 1px solid #0f3460;
+            padding-bottom: 5px;
+        }
+        
+        .control-group {
+            margin-bottom: 15px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 14px;
+            color: #ddd;
+        }
+        
+        input[type="range"] {
+            width: 100%;
+            margin: 5px 0;
+        }
+        
+        select, input[type="number"] {
+            width: 100%;
+            padding: 8px;
+            margin-top: 5px;
+            background-color: #0f3460;
+            border: 1px solid #533483;
+            color: #fff;
+            border-radius: 4px;
+        }
+        
+        button {
+            width: 100%;
+            padding: 10px;
+            margin-top: 10px;
+            background-color: #e94560;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: background-color 0.3s;
+        }
+        
+        button:hover {
+            background-color: #ff6b81;
+        }
+        
+        button.secondary {
+            background-color: #533483;
+        }
+        
+        button.secondary:hover {
+            background-color: #6a4a9e;
+        }
+        
+        #info {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background-color: rgba(15, 52, 96, 0.8);
+            padding: 15px;
+            border-radius: 8px;
+            font-size: 14px;
+            max-width: 300px;
+            z-index: 100;
+        }
+        
+        #stats {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            background-color: rgba(15, 52, 96, 0.8);
+            padding: 15px;
+            border-radius: 8px;
+            font-size: 12px;
+            z-index: 100;
+        }
+        
+        .component-info {
+            margin-top: 10px;
+            padding: 10px;
+            background-color: #0f3460;
+            border-radius: 4px;
+            font-size: 12px;
+        }
+        
+        .color-indicator {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-right: 8px;
+            vertical-align: middle;
+        }
+        
+        #loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 18px;
+            color: #00d9ff;
+            z-index: 1000;
+        }
+        
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <div id="canvas-container">
+            <div id="info">
+                <strong>3D GMM Visualization</strong><br>
+                鼠标左键: 旋转视角<br>
+                鼠标右键/滚轮: 缩放<br>
+                鼠标中键: 平移
+            </div>
+            <div id="stats">
+                迭代次数: <span id="iteration-count">0</span><br>
+                样本点数: <span id="sample-count">0</span><br>
+                Component 数量: <span id="component-count">0</span>
+            </div>
+            <div id="loading">Loading 3D Scene...</div>
+        </div>
+        
+        <div id="sidebar">
+            <h1>3D GMM 可视化</h1>
+            
+            <h2>GMM 配置</h2>
+            <div class="control-group">
+                <label>Component 数量:</label>
+                <input type="number" id="component-count-input" value="3" min="1" max="10">
+            </div>
+            
+            <div class="control-group">
+                <label>样本点数量:</label>
+                <input type="number" id="sample-count-input" value="1000" min="100" max="5000">
+            </div>
+            
+            <div class="control-group">
+                <label>随机种子:</label>
+                <input type="number" id="seed-input" value="42">
+            </div>
+            
+            <button id="generate-btn">生成新的 GMM</button>
+            
+            <h2>训练控制</h2>
+            <div class="control-group">
+                <label>训练模式:</label>
+                <select id="training-mode">
+                    <option value="auto">自动训练</option>
+                    <option value="manual">手动步进</option>
+                    <option value="none">暂停</option>
+                </select>
+            </div>
+            
+            <div class="control-group">
+                <label>训练速度 (ms/步):</label>
+                <input type="range" id="training-speed" min="10" max="1000" value="500">
+                <span id="speed-value">500 ms</span>
+            </div>
+            
+            <button id="step-btn" class="secondary">单步训练</button>
+            <button id="reset-btn" class="secondary">重置训练</button>
+            
+            <h2>可视化选项</h2>
+            <div class="control-group">
+                <label>显示样本点:</label>
+                <select id="show-samples">
+                    <option value="true">显示</option>
+                    <option value="false">隐藏</option>
+                </select>
+            </div>
+            
+            <div class="control-group">
+                <label>显示椭球:</label>
+                <select id="show-ellipsoids">
+                    <option value="true">显示</option>
+                    <option value="false">隐藏</option>
+                </select>
+            </div>
+            
+            <div class="control-group">
+                <label>椭球透明度:</label>
+                <input type="range" id="ellipsoid-opacity" min="0.1" max="0.9" step="0.1" value="0.4">
+            </div>
+            
+            <div class="control-group">
+                <label>权重显示方式:</label>
+                <select id="weight-display">
+                    <option value="size">大小</option>
+                    <option value="opacity">透明度</option>
+                    <option value="both">两者</option>
+                    <option value="none">无</option>
+                </select>
+            </div>
+            
+            <h2>Component 信息</h2>
+            <div id="components-info">
+                请先生成 GMM
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="gmm_3d.js"></script>
+</body>
+</html>
