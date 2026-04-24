@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>确定性预测 vs 概率分布对比系统</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        h1 {
+            text-align: center;
+            color: white;
+            margin-bottom: 30px;
+            font-size: 2rem;
+        }
+        .control-panel {
+            background: white;
+            border-radius: 16px;
+            padding: 24px;
+            margin-bottom: 24px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+        }
+        .control-row {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+        .input-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .input-group label {
+            font-weight: 600;
+            color: #333;
+        }
+        .input-group input[type="number"] {
+            width: 120px;
+            padding: 10px 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 16px;
+            transition: border-color 0.3s;
+        }
+        .input-group input[type="number"]:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        .input-group input[type="range"] {
+            width: 300px;
+        }
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+        }
+        .btn-preset {
+            background: #f0f0f0;
+            color: #333;
+        }
+        .btn-preset:hover {
+            background: #e0e0e0;
+        }
+        .btn-preset.ood {
+            background: #fff3f3;
+            color: #dc2626;
+            border: 2px solid #fecaca;
+        }
+        .btn-preset.ood:hover {
+            background: #fee2e2;
+        }
+        .btn-preset.in-dist {
+            background: #f0fdf4;
+            color: #15803d;
+            border: 2px solid #bbf7d0;
+        }
+        .btn-preset.in-dist:hover {
+            background: #dcfce7;
+        }
+        .btn-preset.boundary {
+            background: #fffbeb;
+            color: #ca8a04;
+            border: 2px solid #fde68a;
+        }
+        .btn-preset.boundary:hover {
+            background: #fef3c7;
+        }
+        .preset-section {
+            margin-top: 16px;
+        }
+        .preset-section h3 {
+            margin-bottom: 12px;
+            color: #555;
+            font-size: 14px;
+        }
+        .preset-buttons {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .comparison-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 24px;
+        }
+        .card {
+            background: white;
+            border-radius: 16px;
+            padding: 24px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+        }
+        .card-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 20px;
+        }
+        .card-title {
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: #333;
+        }
+        .card-badge {
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+        .badge-deterministic {
+            background: #dbeafe;
+            color: #1d4ed8;
+        }
+        .badge-probabilistic {
+            background: #f3e8ff;
+            color: #7c3aed;
+        }
+        .nn-result {
+            text-align: center;
+            padding: 40px 20px;
+        }
+        .nn-value {
+            font-size: 4rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        .nn-label {
+            color: #666;
+            font-size: 1rem;
+            margin-top: 10px;
+        }
+        .chart-container {
+            position: relative;
+            height: 400px;
+        }
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+            margin-top: 20px;
+        }
+        .stat-item {
+            background: #f8fafc;
+            border-radius: 10px;
+            padding: 12px;
+            text-align: center;
+        }
+        .stat-label {
+            font-size: 12px;
+            color: #64748b;
+            margin-bottom: 4px;
+        }
+        .stat-value {
+            font-size: 18px;
+            font-weight: 700;
+            color: #1e293b;
+        }
+        .ood-alert {
+            background: #fef2f2;
+            border: 2px solid #fecaca;
+            border-radius: 10px;
+            padding: 16px;
+            margin-bottom: 20px;
+            display: none;
+        }
+        .ood-alert.show {
+            display: block;
+            animation: shake 0.5s ease-in-out;
+        }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+        .ood-alert-title {
+            color: #dc2626;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .ood-alert-text {
+            color: #991b1b;
+            font-size: 14px;
+            margin-top: 8px;
+        }
+        .info-panel {
+            background: #f0f9ff;
+            border: 1px solid #bae6fd;
+            border-radius: 10px;
+            padding: 16px;
+            margin-top: 20px;
+        }
+        .info-panel h4 {
+            color: #0369a1;
+            margin-bottom: 8px;
+        }
+        .info-panel p {
+            color: #075985;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+        .uncertainty-highlight {
+            margin-top: 16px;
+            padding: 12px;
+            border-radius: 8px;
+            background: #fef3c7;
+            border-left: 4px solid #f59e0b;
+            display: none;
+        }
+        .uncertainty-highlight.show {
+            display: block;
+        }
+        .uncertainty-highlight p {
+            color: #92400e;
+            font-size: 13px;
+        }
+        @media (max-width: 1024px) {
+            .comparison-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔬 确定性预测 vs 概率分布对比系统</h1>
+        
+        <div class="control-panel">
+            <div class="control-row">
+                <div class="input-group">
+                    <label>输入值 x:</label>
+                    <input type="range" id="xSlider" min="-10" max="10" step="0.1" value="0">
+                    <input type="number" id="xInput" min="-10" max="10" step="0.1" value="0">
+                </div>
+                <button class="btn btn-primary" id="predictBtn">预测</button>
+            </div>
+            
+            <div class="preset-section">
+                <h3>🎯 预设输入 (训练范围: [-3, 3])</h3>
+                <div class="preset-buttons" id="presetButtons">
+                </div>
+            </div>
+            
+            <div class="ood-alert" id="oodAlert">
+                <div class="ood-alert-title">⚠️ OOD (分布外) 检测</div>
+                <div class="ood-alert-text">当前输入超出训练范围 [-3, 3]，观察贝叶斯模型如何表现出更大的不确定性！</div>
+            </div>
+        </div>
+        
+        <div class="comparison-grid">
+            <div class="card">
+                <div class="card-header">
+                    <h2 class="card-title">普通神经网络 (NN)</h2>
+                    <span class="card-badge badge-deterministic">确定性预测</span>
+                </div>
+                
+                <div class="nn-result" id="nnResult">
+                    <div class="nn-value">--</div>
+                    <div class="nn-label">预测值 y</div>
+                </div>
+                
+                <div class="info-panel">
+                    <h4>📊 什么是确定性预测？</h4>
+                    <p>普通神经网络学习固定的权重，对于任意输入都只输出<strong>一个确定的预测值</strong>。即使输入是完全陌生的分布外数据（OOD），它也会"自信"地给出一个点估计，无法表达不确定性。</p>
+                </div>
+            </div>
+            
+            <div class="card">
+                <div class="card-header">
+                    <h2 class="card-title">Pyro 贝叶斯神经网络</h2>
+                    <span class="card-badge badge-probabilistic">概率分布</span>
+                </div>
+                
+                <div class="chart-container">
+                    <canvas id="distributionChart"></canvas>
+                </div>
+                
+                <div class="stats-grid">
+                    <div class="stat-item">
+                        <div class="stat-label">均值 (Mean)</div>
+                        <div class="stat-value" id="statMean">--</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-label">标准差 (Std)</div>
+                        <div class="stat-value" id="statStd">--</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-label">样本数</div>
+                        <div class="stat-value" id="statSamples">--</div>
+                    </div>
+                </div>
+                
+                <div class="uncertainty-highlight" id="uncertaintyHighlight">
+                    <p><strong>💡 关键观察：</strong>在分布外（OOD）数据上，标准差显著增大！这说明贝叶斯模型"知道自己不知道"，能有效表达认知不确定性。</p>
+                </div>
+                
+                <div class="info-panel">
+                    <h4>📊 什么是概率分布预测？</h4>
+                    <p>贝叶斯神经网络将权重视为<strong>概率分布</strong>而非固定值。通过多次采样不同的权重配置，我们得到<strong>一组预测样本</strong>。样本的分散程度（标准差）反映了模型的不确定性——在陌生数据上不确定性会显著增大。</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let presets = [];
+        let trainRange = [-3, 3];
+        let distributionChart = null;
+        
+        async function loadPresets() {
+            try {
+                const response = await fetch('/get_presets');
+                const data = await response.json();
+                presets = data.presets;
+                trainRange = data.train_range;
+                renderPresetButtons();
+                
+                document.getElementById('xSlider').min = trainRange[0] * 3;
+                document.getElementById('xSlider').max = trainRange[1] * 3;
+                document.getElementById('xInput').min = trainRange[0] * 3;
+                document.getElementById('xInput').max = trainRange[1] * 3;
+            } catch (error) {
+                console.error('Failed to load presets:', error);
+            }
+        }
+        
+        function renderPresetButtons() {
+            const container = document.getElementById('presetButtons');
+            container.innerHTML = '';
+            
+            presets.forEach(preset => {
+                const btn = document.createElement('button');
+                btn.className = `btn btn-preset ${getPresetClass(preset.type)}`;
+                btn.textContent = `${preset.name} (x=${preset.value.toFixed(1)})`;
+                btn.onclick = () => setInput(preset.value);
+                container.appendChild(btn);
+            });
+        }
+        
+        function getPresetClass(type) {
+            switch(type) {
+                case 'ood': return 'ood';
+                case 'in_distribution': return 'in-dist';
+                case 'boundary': return 'boundary';
+                default: return '';
+            }
+        }
+        
+        function setInput(value) {
+            document.getElementById('xInput').value = value;
+            document.getElementById('xSlider').value = value;
+            predict();
+        }
+        
+        function isOOD(x) {
+            return x < trainRange[0] || x > trainRange[1];
+        }
+        
+        async function predict() {
+            const x = parseFloat(document.getElementById('xInput').value);
+            
+            const oodAlert = document.getElementById('oodAlert');
+            if (isOOD(x)) {
+                oodAlert.classList.add('show');
+            } else {
+                oodAlert.classList.remove('show');
+            }
+            
+            try {
+                const response = await fetch('/predict', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ x: x })
+                });
+                
+                const data = await response.json();
+                updateUI(data);
+            } catch (error) {
+                console.error('Prediction failed:', error);
+            }
+        }
+        
+        function updateUI(data) {
+            if (data.nn_prediction !== null) {
+                document.querySelector('#nnResult .nn-value').textContent = data.nn_prediction.toFixed(4);
+            }
+            
+            if (data.pyro_samples && data.pyro_stats) {
+                updateChart(data.pyro_samples);
+                document.getElementById('statMean').textContent = data.pyro_stats.mean.toFixed(4);
+                document.getElementById('statStd').textContent = data.pyro_stats.std.toFixed(4);
+                document.getElementById('statSamples').textContent = data.num_samples;
+                
+                const uncertaintyHighlight = document.getElementById('uncertaintyHighlight');
+                if (data.is_ood && data.pyro_stats.std > 0.5) {
+                    uncertaintyHighlight.classList.add('show');
+                } else {
+                    uncertaintyHighlight.classList.remove('show');
+                }
+            }
+        }
+        
+        function updateChart(samples) {
+            const ctx = document.getElementById('distributionChart').getContext('2d');
+            
+            const bins = 30;
+            const min = Math.min(...samples);
+            const max = Math.max(...samples);
+            const binWidth = (max - min) / bins;
+            
+            const histogram = new Array(bins).fill(0);
+            samples.forEach(sample => {
+                const binIndex = Math.min(Math.floor((sample - min) / binWidth), bins - 1);
+                histogram[binIndex]++;
+            });
+            
+            const labels = [];
+            for (let i = 0; i < bins; i++) {
+                labels.push((min + i * binWidth + binWidth / 2).toFixed(2));
+            }
+            
+            if (distributionChart) {
+                distributionChart.destroy();
+            }
+            
+            distributionChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: '预测样本分布',
+                        data: histogram,
+                        backgroundColor: 'rgba(102, 126, 234, 0.7)',
+                        borderColor: 'rgba(102, 126, 234, 1)',
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        title: {
+                            display: true,
+                            text: '100 个预测样本的分布 (Histogram)',
+                            font: { size: 14, weight: 'bold' }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            title: { display: true, text: '频数' }
+                        },
+                        x: {
+                            title: { display: true, text: '预测值 y' }
+                        }
+                    }
+                }
+            });
+        }
+        
+        document.getElementById('xSlider').addEventListener('input', function() {
+            document.getElementById('xInput').value = this.value;
+        });
+        
+        document.getElementById('xInput').addEventListener('change', function() {
+            document.getElementById('xSlider').value = this.value;
+        });
+        
+        document.getElementById('xInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                predict();
+            }
+        });
+        
+        document.getElementById('predictBtn').addEventListener('click', predict);
+        
+        loadPresets();
+    </script>
+</body>
+</html>
