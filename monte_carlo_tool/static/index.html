@@ -1,0 +1,1060 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>蒙特卡洛采样分析工具</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .header {
+            text-align: center;
+            color: white;
+            margin-bottom: 30px;
+        }
+
+        .header h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.2);
+        }
+
+        .header p {
+            font-size: 1.1rem;
+            opacity: 0.9;
+        }
+
+        .main-content {
+            display: grid;
+            grid-template-columns: 350px 1fr;
+            gap: 20px;
+        }
+
+        .card {
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.15);
+            padding: 24px;
+        }
+
+        .card-title {
+            font-size: 1.25rem;
+            font-weight: 600;
+            color: #1a1a2e;
+            margin-bottom: 20px;
+            padding-bottom: 12px;
+            border-bottom: 2px solid #f0f0f0;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-label {
+            display: block;
+            font-weight: 500;
+            color: #374151;
+            margin-bottom: 8px;
+        }
+
+        .form-select, .form-input {
+            width: 100%;
+            padding: 12px 16px;
+            border: 2px solid #e5e7eb;
+            border-radius: 10px;
+            font-size: 1rem;
+            transition: all 0.3s ease;
+        }
+
+        .form-select:focus, .form-input:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 14px 32px;
+            border: none;
+            border-radius: 10px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            width: 100%;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-primary:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 20px;
+        }
+
+        .loading.show {
+            display: block;
+        }
+
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 10px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .results-section {
+            display: none;
+        }
+
+        .results-section.show {
+            display: block;
+        }
+
+        .results-grid {
+            display: grid;
+            gap: 20px;
+        }
+
+        .variable-tabs {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+
+        .tab-btn {
+            padding: 10px 20px;
+            border: 2px solid #e5e7eb;
+            background: white;
+            border-radius: 25px;
+            cursor: pointer;
+            font-weight: 500;
+            transition: all 0.3s ease;
+        }
+
+        .tab-btn:hover {
+            border-color: #667eea;
+        }
+
+        .tab-btn.active {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-color: transparent;
+        }
+
+        .variable-results {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+
+        @media (max-width: 1000px) {
+            .variable-results {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .chart-container {
+            position: relative;
+            height: 350px;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 15px;
+        }
+
+        .stat-card {
+            background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+            border-radius: 12px;
+            padding: 16px;
+            border-left: 4px solid #667eea;
+        }
+
+        .stat-label {
+            font-size: 0.85rem;
+            color: #6b7280;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 4px;
+        }
+
+        .stat-value {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: #1a1a2e;
+        }
+
+        .stat-value.highlight {
+            color: #764ba2;
+        }
+
+        .samples-table-container {
+            max-height: 400px;
+            overflow-y: auto;
+        }
+
+        .samples-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .samples-table th,
+        .samples-table td {
+            padding: 12px 16px;
+            text-align: left;
+            border-bottom: 1px solid #e5e7eb;
+        }
+
+        .samples-table th {
+            background: #f8fafc;
+            font-weight: 600;
+            color: #374151;
+            position: sticky;
+            top: 0;
+        }
+
+        .samples-table tr:hover {
+            background: #f8fafc;
+        }
+
+        .sample-row {
+            cursor: pointer;
+            transition: background 0.2s ease;
+        }
+
+        .sample-row:hover {
+            background: #f0f4ff !important;
+        }
+
+        .tooltip {
+            position: fixed;
+            background: #1a1a2e;
+            color: white;
+            padding: 12px 16px;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            pointer-events: none;
+            z-index: 1000;
+            opacity: 0;
+            transition: opacity 0.2s ease;
+            max-width: 300px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+        }
+
+        .tooltip.show {
+            opacity: 1;
+        }
+
+        .tooltip-title {
+            font-weight: 600;
+            margin-bottom: 8px;
+            color: #a78bfa;
+        }
+
+        .tooltip-item {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 4px;
+        }
+
+        .mode-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .mode-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 14px;
+            background: white;
+            border-radius: 8px;
+            border: 1px solid #e5e7eb;
+        }
+
+        .mode-value {
+            font-weight: 600;
+            color: #667eea;
+        }
+
+        .mode-count {
+            font-size: 0.85rem;
+            color: #6b7280;
+            background: #f3f4f6;
+            padding: 4px 10px;
+            border-radius: 12px;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: #6b7280;
+        }
+
+        .empty-state-icon {
+            font-size: 4rem;
+            margin-bottom: 20px;
+        }
+
+        .empty-state h3 {
+            font-size: 1.25rem;
+            margin-bottom: 10px;
+            color: #374151;
+        }
+
+        .error-message {
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            color: #dc2626;
+            padding: 16px;
+            border-radius: 10px;
+            margin-top: 20px;
+            display: none;
+        }
+
+        .error-message.show {
+            display: block;
+        }
+
+        .param-hint {
+            font-size: 0.8rem;
+            color: #6b7280;
+            margin-top: 4px;
+        }
+
+        .model-description {
+            background: #f0f4ff;
+            padding: 12px 16px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            color: #3730a3;
+            font-size: 0.95rem;
+            border-left: 3px solid #667eea;
+        }
+
+        @media (max-width: 900px) {
+            .main-content {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .section-subtitle {
+            font-size: 1rem;
+            font-weight: 600;
+            color: #374151;
+            margin-bottom: 16px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .section-subtitle::before {
+            content: '';
+            width: 4px;
+            height: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border-radius: 2px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🎲 蒙特卡洛采样分析工具</h1>
+            <p>对同一输入进行 N 次 Posterior Sampling，分析结果分布</p>
+        </div>
+
+        <div class="main-content">
+            <div class="sidebar">
+                <div class="card">
+                    <h2 class="card-title">配置选项</h2>
+                    
+                    <div class="form-group">
+                        <label class="form-label">选择模型</label>
+                        <select id="modelSelect" class="form-select">
+                            <option value="">加载中...</option>
+                        </select>
+                    </div>
+
+                    <div id="modelDescription" class="model-description" style="display: none;"></div>
+
+                    <div id="paramsContainer"></div>
+
+                    <div class="form-group">
+                        <label class="form-label">采样次数 (N)</label>
+                        <input type="number" id="numSamples" class="form-input" value="100" min="10" max="10000">
+                        <div class="param-hint">建议范围: 10 - 10000</div>
+                    </div>
+
+                    <button id="runBtn" class="btn btn-primary">
+                        🚀 开始采样
+                    </button>
+
+                    <div id="loading" class="loading">
+                        <div class="spinner"></div>
+                        <p>正在进行蒙特卡洛采样...</p>
+                    </div>
+
+                    <div id="errorMessage" class="error-message"></div>
+                </div>
+            </div>
+
+            <div class="results-area">
+                <div id="emptyState" class="card">
+                    <div class="empty-state">
+                        <div class="empty-state-icon">📊</div>
+                        <h3>选择模型并开始采样</h3>
+                        <p>选择一个概率模型，设置参数，然后点击"开始采样"按钮。<br>
+                        系统将执行 N 次 Posterior Sampling 并展示结果分布。</p>
+                    </div>
+                </div>
+
+                <div id="resultsSection" class="results-section">
+                    <div class="card">
+                        <h2 class="card-title">采样结果分析</h2>
+                        
+                        <div id="variableTabs" class="variable-tabs"></div>
+                        
+                        <div id="variableResults" class="variable-results"></div>
+                    </div>
+
+                    <div class="card" style="margin-top: 20px;">
+                        <h2 class="card-title">详细采样数据</h2>
+                        <div class="samples-table-container">
+                            <table id="samplesTable" class="samples-table">
+                                <thead>
+                                    <tr>
+                                        <th>序号</th>
+                                        <th>变量</th>
+                                        <th>采样值</th>
+                                        <th>与均值偏差</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="samplesTableBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="tooltip" class="tooltip"></div>
+
+    <script>
+        const API_BASE = window.location.origin;
+        let currentResults = null;
+        let currentVariable = null;
+        let charts = {};
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            await loadModels();
+            setupEventListeners();
+        });
+
+        async function loadModels() {
+            try {
+                const response = await fetch(`${API_BASE}/api/models`);
+                const data = await response.json();
+                
+                const select = document.getElementById('modelSelect');
+                select.innerHTML = '<option value="">请选择模型</option>';
+                
+                data.models.forEach(model => {
+                    const option = document.createElement('option');
+                    option.value = model.id;
+                    option.textContent = model.name;
+                    select.appendChild(option);
+                });
+            } catch (error) {
+                showError('加载模型列表失败: ' + error.message);
+            }
+        }
+
+        function setupEventListeners() {
+            document.getElementById('modelSelect').addEventListener('change', onModelChange);
+            document.getElementById('runBtn').addEventListener('click', runSampling);
+        }
+
+        async function onModelChange(e) {
+            const modelId = e.target.value;
+            if (!modelId) {
+                document.getElementById('modelDescription').style.display = 'none';
+                document.getElementById('paramsContainer').innerHTML = '';
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE}/api/models/${modelId}`);
+                const modelInfo = await response.json();
+                
+                const descEl = document.getElementById('modelDescription');
+                descEl.textContent = modelInfo.description;
+                descEl.style.display = 'block';
+
+                generateParamInputs(modelInfo.param_info, modelInfo.default_params);
+            } catch (error) {
+                showError('加载模型详情失败: ' + error.message);
+            }
+        }
+
+        function generateParamInputs(paramInfo, defaultParams) {
+            const container = document.getElementById('paramsContainer');
+            container.innerHTML = '';
+
+            for (const [key, info] of Object.entries(paramInfo)) {
+                if (key === 'num_samples') continue;
+
+                const group = document.createElement('div');
+                group.className = 'form-group';
+                
+                const label = document.createElement('label');
+                label.className = 'form-label';
+                label.textContent = info.description;
+                group.appendChild(label);
+
+                const defaultValue = defaultParams[key];
+
+                if (info.type === 'list') {
+                    const input = document.createElement('input');
+                    input.type = 'text';
+                    input.className = 'form-input';
+                    input.id = `param_${key}`;
+                    input.value = Array.isArray(defaultValue) ? defaultValue.join(', ') : defaultValue;
+                    group.appendChild(input);
+
+                    const hint = document.createElement('div');
+                    hint.className = 'param-hint';
+                    hint.textContent = '使用逗号分隔多个值';
+                    group.appendChild(hint);
+                } else if (info.type === 'int' || info.type === 'float') {
+                    const input = document.createElement('input');
+                    input.type = info.type === 'int' ? 'number' : 'text';
+                    input.className = 'form-input';
+                    input.id = `param_${key}`;
+                    input.value = defaultValue;
+                    if (info.range) {
+                        input.min = info.range[0];
+                        input.max = info.range[1];
+                        input.step = info.type === 'int' ? 1 : 0.1;
+                    }
+                    group.appendChild(input);
+                }
+
+                container.appendChild(group);
+            }
+        }
+
+        async function runSampling() {
+            const modelName = document.getElementById('modelSelect').value;
+            if (!modelName) {
+                showError('请先选择一个模型');
+                return;
+            }
+
+            const numSamples = parseInt(document.getElementById('numSamples').value) || 100;
+            
+            const params = { num_samples: numSamples };
+            
+            const paramInputs = document.querySelectorAll('#paramsContainer input');
+            paramInputs.forEach(input => {
+                const key = input.id.replace('param_', '');
+                let value = input.value;
+                
+                if (input.type === 'text' && value.includes(',')) {
+                    value = value.split(',').map(v => v.trim()).filter(v => v);
+                    value = value.map(v => isNaN(parseFloat(v)) ? v : parseFloat(v));
+                } else if (input.type === 'number') {
+                    value = parseFloat(value);
+                }
+                
+                params[key] = value;
+            });
+
+            showLoading(true);
+            hideError();
+            document.getElementById('emptyState').style.display = 'none';
+            document.getElementById('resultsSection').classList.remove('show');
+
+            try {
+                const response = await fetch(`${API_BASE}/api/sample`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ model_name: modelName, params })
+                });
+
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.error || '采样失败');
+                }
+
+                currentResults = await response.json();
+                displayResults();
+            } catch (error) {
+                showError('采样执行失败: ' + error.message);
+                document.getElementById('emptyState').style.display = 'block';
+            } finally {
+                showLoading(false);
+            }
+        }
+
+        function displayResults() {
+            const variables = Object.keys(currentResults.statistics);
+            
+            const tabsContainer = document.getElementById('variableTabs');
+            tabsContainer.innerHTML = '';
+            
+            variables.forEach((varName, index) => {
+                const btn = document.createElement('button');
+                btn.className = `tab-btn ${index === 0 ? 'active' : ''}`;
+                btn.textContent = formatVariableName(varName);
+                btn.addEventListener('click', () => selectVariable(varName));
+                tabsContainer.appendChild(btn);
+            });
+
+            document.getElementById('resultsSection').classList.add('show');
+            
+            if (variables.length > 0) {
+                selectVariable(variables[0]);
+            }
+        }
+
+        function selectVariable(varName) {
+            currentVariable = varName;
+            
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.textContent === formatVariableName(varName));
+            });
+
+            displayVariableResults(varName);
+            updateSamplesTable(varName);
+        }
+
+        function formatVariableName(name) {
+            const displayNames = {
+                'mu': '均值 (μ)',
+                'sigma': '标准差 (σ)',
+                'theta': '偏置 (θ)',
+                'intercept': '截距',
+                'slope': '斜率',
+                'prob_cat_0': '类别 0 概率',
+                'prob_cat_1': '类别 1 概率',
+                'prob_cat_2': '类别 2 概率',
+                'prob_cat_3': '类别 3 概率'
+            };
+            return displayNames[name] || name;
+        }
+
+        function displayVariableResults(varName) {
+            const stats = currentResults.statistics[varName];
+            const container = document.getElementById('variableResults');
+            
+            container.innerHTML = `
+                <div class="card" style="margin: 0;">
+                    <h3 class="section-subtitle">统计信息</h3>
+                    <div class="stats-grid">
+                        <div class="stat-card">
+                            <div class="stat-label">期望 (Mean)</div>
+                            <div class="stat-value highlight">${stats.mean.toFixed(4)}</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-label">方差 (Variance)</div>
+                            <div class="stat-value">${stats.variance.toFixed(6)}</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-label">标准差 (Std Dev)</div>
+                            <div class="stat-value">${stats.std_dev.toFixed(4)}</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-label">众数 (Mode)</div>
+                            <div class="stat-value highlight">${stats.mode.toFixed(4)}</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-label">中位数 (Median)</div>
+                            <div class="stat-value">${stats.median.toFixed(4)}</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-label">样本数</div>
+                            <div class="stat-value">${stats.num_samples}</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-label">最小值</div>
+                            <div class="stat-value">${stats.min.toFixed(4)}</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-label">最大值</div>
+                            <div class="stat-value">${stats.max.toFixed(4)}</div>
+                        </div>
+                    </div>
+                    
+                    <h3 class="section-subtitle" style="margin-top: 24px;">四分位数</h3>
+                    <div class="stats-grid">
+                        <div class="stat-card">
+                            <div class="stat-label">Q25</div>
+                            <div class="stat-value">${stats.q25.toFixed(4)}</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-label">Q75</div>
+                            <div class="stat-value">${stats.q75.toFixed(4)}</div>
+                        </div>
+                    </div>
+
+                    ${stats.top_values && stats.top_values.length > 0 ? `
+                    <h3 class="section-subtitle" style="margin-top: 24px;">最常见值</h3>
+                    <div class="mode-list">
+                        ${stats.top_values.map((item, idx) => `
+                            <div class="mode-item">
+                                <span style="color: #6b7280;">#${idx + 1}</span>
+                                <span class="mode-value">${item.value.toFixed(4)}</span>
+                                <span class="mode-count">出现 ${item.count} 次</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                    ` : ''}
+                </div>
+
+                <div class="card" style="margin: 0;">
+                    <h3 class="section-subtitle">分布直方图</h3>
+                    <div class="chart-container">
+                        <canvas id="histogramChart"></canvas>
+                    </div>
+                    
+                    <h3 class="section-subtitle" style="margin-top: 24px;">采样值散点图</h3>
+                    <div class="chart-container">
+                        <canvas id="scatterChart"></canvas>
+                    </div>
+                </div>
+            `;
+
+            renderCharts(varName, stats);
+        }
+
+        function renderCharts(varName, stats) {
+            Object.values(charts).forEach(chart => {
+                if (chart) chart.destroy();
+            });
+            charts = {};
+
+            const samples = currentResults.all_samples[varName];
+            const sampleValues = samples.map(s => s.value);
+
+            const histCtx = document.getElementById('histogramChart').getContext('2d');
+            const histogramData = prepareHistogramData(stats.histogram);
+            
+            charts.histogram = new Chart(histCtx, {
+                type: 'bar',
+                data: {
+                    labels: histogramData.labels,
+                    datasets: [{
+                        label: '频数',
+                        data: histogramData.counts,
+                        backgroundColor: 'rgba(102, 126, 234, 0.7)',
+                        borderColor: 'rgba(102, 126, 234, 1)',
+                        borderWidth: 2,
+                        borderRadius: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                title: (items) => {
+                                    const idx = items[0].dataIndex;
+                                    return `区间: ${histogramData.binRanges[idx]}`;
+                                },
+                                label: (item) => `数量: ${item.raw}`
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            title: { display: true, text: '值区间' },
+                            grid: { display: false }
+                        },
+                        y: {
+                            title: { display: true, text: '频数' },
+                            beginAtZero: true
+                        }
+                    }
+                }
+            });
+
+            const scatterCtx = document.getElementById('scatterChart').getContext('2d');
+            const mean = stats.mean;
+            
+            charts.scatter = new Chart(scatterCtx, {
+                type: 'scatter',
+                data: {
+                    datasets: [
+                        {
+                            label: '采样值',
+                            data: samples.map((s, i) => ({ x: i, y: s.value })),
+                            backgroundColor: 'rgba(118, 75, 162, 0.6)',
+                            pointRadius: 5,
+                            pointHoverRadius: 8
+                        },
+                        {
+                            label: '均值线',
+                            data: [
+                                { x: 0, y: mean },
+                                { x: samples.length - 1, y: mean }
+                            ],
+                            type: 'line',
+                            borderColor: 'rgba(239, 68, 68, 0.8)',
+                            borderWidth: 2,
+                            borderDash: [5, 5],
+                            pointRadius: 0,
+                            fill: false
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        tooltip: {
+                            callbacks: {
+                                label: (item) => {
+                                    if (item.datasetIndex === 1) {
+                                        return `均值: ${mean.toFixed(4)}`;
+                                    }
+                                    const idx = item.dataIndex;
+                                    const val = item.raw.y;
+                                    const dev = val - mean;
+                                    return [
+                                        `索引: ${idx}`,
+                                        `值: ${val.toFixed(4)}`,
+                                        `偏差: ${dev > 0 ? '+' : ''}${dev.toFixed(4)}`
+                                    ];
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            title: { display: true, text: '采样序号' },
+                            grid: { color: 'rgba(0,0,0,0.05)' }
+                        },
+                        y: {
+                            title: { display: true, text: '采样值' }
+                        }
+                    },
+                    onHover: (event, elements) => {
+                        event.native.target.style.cursor = elements.length > 0 ? 'pointer' : 'default';
+                    }
+                }
+            });
+        }
+
+        function prepareHistogramData(histogram) {
+            const counts = histogram.counts;
+            const edges = histogram.bin_edges;
+            
+            const labels = [];
+            const binRanges = [];
+            
+            for (let i = 0; i < counts.length; i++) {
+                const start = edges[i].toFixed(3);
+                const end = edges[i + 1].toFixed(3);
+                labels.push(`${start} - ${end}`);
+                binRanges.push(`[${start}, ${end})`);
+            }
+            
+            return { labels, counts, binRanges };
+        }
+
+        function updateSamplesTable(varName) {
+            const samples = currentResults.all_samples[varName];
+            const stats = currentResults.statistics[varName];
+            const mean = stats.mean;
+            
+            const tbody = document.getElementById('samplesTableBody');
+            tbody.innerHTML = '';
+
+            samples.forEach(sample => {
+                const row = document.createElement('tr');
+                row.className = 'sample-row';
+                
+                const deviation = sample.value - mean;
+                const deviationClass = deviation > 0 ? 'text-red-600' : deviation < 0 ? 'text-blue-600' : 'text-gray-500';
+                
+                row.innerHTML = `
+                    <td>${sample.index + 1}</td>
+                    <td>${formatVariableName(varName)}</td>
+                    <td><strong>${sample.value.toFixed(6)}</strong></td>
+                    <td class="${deviationClass}">${deviation > 0 ? '+' : ''}${deviation.toFixed(6)}</td>
+                `;
+
+                row.addEventListener('mouseenter', (e) => {
+                    showSampleTooltip(e, sample, stats, varName);
+                });
+                row.addEventListener('mousemove', (e) => {
+                    updateTooltipPosition(e);
+                });
+                row.addEventListener('mouseleave', () => {
+                    hideTooltip();
+                });
+
+                tbody.appendChild(row);
+            });
+        }
+
+        function showSampleTooltip(e, sample, stats, varName) {
+            const tooltip = document.getElementById('tooltip');
+            const deviation = sample.value - stats.mean;
+            const zScore = deviation / stats.std_dev;
+            const percentile = calculatePercentile(sample.value, stats);
+            
+            tooltip.innerHTML = `
+                <div class="tooltip-title">采样详情 - ${formatVariableName(varName)}</div>
+                <div class="tooltip-item">
+                    <span>索引:</span>
+                    <span>${sample.index + 1}</span>
+                </div>
+                <div class="tooltip-item">
+                    <span>采样值:</span>
+                    <span style="color: #a78bfa; font-weight: 600;">${sample.value.toFixed(8)}</span>
+                </div>
+                <div class="tooltip-item">
+                    <span>期望:</span>
+                    <span>${stats.mean.toFixed(8)}</span>
+                </div>
+                <div class="tooltip-item">
+                    <span>偏差:</span>
+                    <span>${deviation > 0 ? '+' : ''}${deviation.toFixed(8)}</span>
+                </div>
+                <div class="tooltip-item">
+                    <span>Z-Score:</span>
+                    <span>${zScore.toFixed(4)}</span>
+                </div>
+                <div class="tooltip-item">
+                    <span>标准差倍数:</span>
+                    <span>${Math.abs(zScore).toFixed(2)}σ</span>
+                </div>
+                <div class="tooltip-item">
+                    <span>大致百分位:</span>
+                    <span>${percentile}%</span>
+                </div>
+            `;
+            
+            tooltip.classList.add('show');
+            updateTooltipPosition(e);
+        }
+
+        function calculatePercentile(value, stats) {
+            const z = (value - stats.mean) / stats.std_dev;
+            const cdf = 0.5 * (1 + erf(z / Math.sqrt(2)));
+            return Math.round(cdf * 100);
+        }
+
+        function erf(x) {
+            const sign = x < 0 ? -1 : 1;
+            x = Math.abs(x);
+            const a1 = 0.254829592;
+            const a2 = -0.284496736;
+            const a3 = 1.421413741;
+            const a4 = -1.453152027;
+            const a5 = 1.061405429;
+            const p = 0.3275911;
+            
+            const t = 1 / (1 + p * x);
+            const y = 1 - (((((a5 * t + a4) * t) + a3) * t + a2) * t + a1) * t * Math.exp(-x * x);
+            
+            return sign * y;
+        }
+
+        function updateTooltipPosition(e) {
+            const tooltip = document.getElementById('tooltip');
+            const padding = 15;
+            
+            let x = e.clientX + padding;
+            let y = e.clientY + padding;
+            
+            if (x + tooltip.offsetWidth > window.innerWidth) {
+                x = e.clientX - tooltip.offsetWidth - padding;
+            }
+            if (y + tooltip.offsetHeight > window.innerHeight) {
+                y = e.clientY - tooltip.offsetHeight - padding;
+            }
+            
+            tooltip.style.left = x + 'px';
+            tooltip.style.top = y + 'px';
+        }
+
+        function hideTooltip() {
+            document.getElementById('tooltip').classList.remove('show');
+        }
+
+        function showLoading(show) {
+            const loading = document.getElementById('loading');
+            const btn = document.getElementById('runBtn');
+            
+            if (show) {
+                loading.classList.add('show');
+                btn.disabled = true;
+            } else {
+                loading.classList.remove('show');
+                btn.disabled = false;
+            }
+        }
+
+        function showError(message) {
+            const el = document.getElementById('errorMessage');
+            el.textContent = message;
+            el.classList.add('show');
+        }
+
+        function hideError() {
+            document.getElementById('errorMessage').classList.remove('show');
+        }
+    </script>
+</body>
+</html>
