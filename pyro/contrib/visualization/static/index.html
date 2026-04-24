@@ -467,6 +467,147 @@
             opacity: 0.9;
             text-transform: uppercase;
         }
+
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.5);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 2000;
+        }
+
+        .modal-overlay.active {
+            display: flex;
+        }
+
+        .modal {
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+            width: 90%;
+            max-width: 800px;
+            max-height: 90vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .modal-header {
+            padding: 1rem 1.5rem;
+            border-bottom: 1px solid #eee;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .modal-header h3 {
+            margin: 0;
+            color: #333;
+        }
+
+        .modal-close {
+            background: none;
+            border: none;
+            font-size: 1.5rem;
+            cursor: pointer;
+            color: #999;
+            padding: 0;
+            width: 30px;
+            height: 30px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            transition: all 0.2s;
+        }
+
+        .modal-close:hover {
+            background: #f0f0f0;
+            color: #333;
+        }
+
+        .modal-body {
+            padding: 1.5rem;
+            flex: 1;
+            overflow-y: auto;
+        }
+
+        .modal-footer {
+            padding: 1rem 1.5rem;
+            border-top: 1px solid #eee;
+            display: flex;
+            justify-content: flex-end;
+            gap: 0.75rem;
+        }
+
+        .form-group {
+            margin-bottom: 1rem;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 0.5rem;
+            color: #555;
+            font-weight: 500;
+        }
+
+        .form-group textarea {
+            width: 100%;
+            min-height: 200px;
+            padding: 0.75rem;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.85rem;
+            resize: vertical;
+        }
+
+        .form-group textarea:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .form-hint {
+            font-size: 0.8rem;
+            color: #888;
+            margin-top: 0.25rem;
+        }
+
+        .btn-danger {
+            background: #f44336;
+            color: white;
+        }
+
+        .btn-danger:hover {
+            background: #e53935;
+        }
+
+        .preset-buttons {
+            display: flex;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+            margin-top: 0.5rem;
+        }
+
+        .preset-btn {
+            padding: 0.3rem 0.75rem;
+            font-size: 0.8rem;
+            background: #e3f2fd;
+            color: #1976d2;
+            border: 1px solid #bbdefb;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .preset-btn:hover {
+            background: #bbdefb;
+        }
     </style>
 </head>
 <body>
@@ -475,6 +616,9 @@
         <div class="controls">
             <button class="btn btn-secondary" onclick="loadExampleModel()">
                 📋 Load Example
+            </button>
+            <button class="btn btn-secondary" onclick="openInputModal()">
+                ✏️ Input Graph Data
             </button>
             <button class="btn btn-primary" onclick="refreshGraph()">
                 🔄 Refresh Graph
@@ -523,6 +667,41 @@
                     <p>Click on a node to see its details</p>
                     <p style="margin-top: 0.5rem; font-size: 0.85rem;">Hover over nodes to see shape info</p>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="input-modal" class="modal-overlay">
+        <div class="modal">
+            <div class="modal-header">
+                <h3>📊 Input Graph Data</h3>
+                <button class="modal-close" onclick="closeInputModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label for="model-name-input">Model Name (optional)</label>
+                    <input type="text" id="model-name-input" placeholder="e.g., My Bayesian Model" 
+                           style="width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 6px; font-size: 0.9rem;">
+                </div>
+                <div class="form-group">
+                    <label for="graph-data-input">Graph Data (JSON format)</label>
+                    <textarea id="graph-data-input" placeholder="Paste your graph_data JSON here..."></textarea>
+                    <p class="form-hint">
+                        Format: <code>{"nodes": [...], "edges": [...]}</code><br>
+                        Each node should have: <code>name</code>, <code>type</code> (sample/param), <code>distribution</code>, <code>is_observed</code>, <code>batch_shape</code>, <code>event_shape</code>, <code>predecessors</code>, <code>successors</code>
+                    </p>
+                    <div class="preset-buttons">
+                        <span style="color: #888; font-size: 0.8rem;">Presets:</span>
+                        <button type="button" class="preset-btn" onclick="loadPreset('simple')">Simple Model</button>
+                        <button type="button" class="preset-btn" onclick="loadPreset('gmm')">GMM Model</button>
+                        <button type="button" class="preset-btn" onclick="loadPreset('empty')">Empty Template</button>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" onclick="closeInputModal()">Cancel</button>
+                <button class="btn btn-danger" onclick="clearInput()">Clear</button>
+                <button class="btn btn-primary" onclick="submitGraphData()">Visualize</button>
             </div>
         </div>
     </div>
@@ -1173,6 +1352,287 @@
             if (currentGraphData) {
                 initializeGraph();
                 renderGraph(currentGraphData);
+            }
+        });
+
+        function openInputModal() {
+            document.getElementById('input-modal').classList.add('active');
+        }
+
+        function closeInputModal() {
+            document.getElementById('input-modal').classList.remove('active');
+        }
+
+        function clearInput() {
+            document.getElementById('graph-data-input').value = '';
+            document.getElementById('model-name-input').value = '';
+        }
+
+        const presets = {
+            simple: {
+                nodes: [
+                    {
+                        name: 'z',
+                        type: 'sample',
+                        distribution: 'Normal',
+                        is_observed: false,
+                        batch_shape: [],
+                        event_shape: [],
+                        value_shape: [],
+                        plates: [],
+                        predecessors: [],
+                        successors: ['x', 'y'],
+                        distribution_details: {
+                            loc: { type: 'scalar', value: '0' },
+                            scale: { type: 'scalar', value: '1' }
+                        }
+                    },
+                    {
+                        name: 'x',
+                        type: 'sample',
+                        distribution: 'Normal',
+                        is_observed: false,
+                        batch_shape: [],
+                        event_shape: [],
+                        value_shape: [],
+                        plates: [],
+                        predecessors: ['z'],
+                        successors: [],
+                        distribution_details: {
+                            loc: { type: 'tensor', shape: [], dtype: 'float32' },
+                            scale: { type: 'scalar', value: '1' }
+                        }
+                    },
+                    {
+                        name: 'y',
+                        type: 'sample',
+                        distribution: 'Bernoulli',
+                        is_observed: true,
+                        batch_shape: [],
+                        event_shape: [],
+                        value_shape: [],
+                        plates: [],
+                        predecessors: ['z'],
+                        successors: [],
+                        distribution_details: {
+                            probs: { type: 'tensor', shape: [], dtype: 'float32' }
+                        }
+                    },
+                    {
+                        name: 'theta',
+                        type: 'param',
+                        value_shape: [10, 5],
+                        predecessors: [],
+                        successors: []
+                    }
+                ],
+                edges: [
+                    { source: 'z', target: 'x' },
+                    { source: 'z', target: 'y' }
+                ]
+            },
+            gmm: {
+                nodes: [
+                    {
+                        name: 'weights',
+                        type: 'sample',
+                        distribution: 'Dirichlet',
+                        is_observed: false,
+                        batch_shape: [],
+                        event_shape: [3],
+                        value_shape: [3],
+                        plates: [],
+                        predecessors: [],
+                        successors: ['assignments'],
+                        distribution_details: {
+                            concentration: { type: 'tensor', shape: [3], dtype: 'float32' }
+                        }
+                    },
+                    {
+                        name: 'locs',
+                        type: 'sample',
+                        distribution: 'Normal',
+                        is_observed: false,
+                        batch_shape: [3],
+                        event_shape: [],
+                        value_shape: [3],
+                        plates: [{ name: 'components', size: 3, dim: -1, vectorized: true }],
+                        predecessors: [],
+                        successors: ['obs'],
+                        distribution_details: {
+                            loc: { type: 'scalar', value: '0' },
+                            scale: { type: 'scalar', value: '10' }
+                        }
+                    },
+                    {
+                        name: 'scales',
+                        type: 'sample',
+                        distribution: 'LogNormal',
+                        is_observed: false,
+                        batch_shape: [3],
+                        event_shape: [],
+                        value_shape: [3],
+                        plates: [{ name: 'components', size: 3, dim: -1, vectorized: true }],
+                        predecessors: [],
+                        successors: ['obs'],
+                        distribution_details: {
+                            loc: { type: 'scalar', value: '0' },
+                            scale: { type: 'scalar', value: '1' }
+                        }
+                    },
+                    {
+                        name: 'assignments',
+                        type: 'sample',
+                        distribution: 'Categorical',
+                        is_observed: false,
+                        batch_shape: [100],
+                        event_shape: [],
+                        value_shape: [100],
+                        plates: [{ name: 'data', size: 100, dim: -1, vectorized: true }],
+                        predecessors: ['weights'],
+                        successors: ['obs'],
+                        distribution_details: {
+                            probs: { type: 'tensor', shape: [100, 3], dtype: 'float32' }
+                        }
+                    },
+                    {
+                        name: 'obs',
+                        type: 'sample',
+                        distribution: 'Normal',
+                        is_observed: true,
+                        batch_shape: [100],
+                        event_shape: [],
+                        value_shape: [100],
+                        plates: [{ name: 'data', size: 100, dim: -1, vectorized: true }],
+                        predecessors: ['locs', 'scales', 'assignments'],
+                        successors: [],
+                        distribution_details: {
+                            loc: { type: 'tensor', shape: [100], dtype: 'float32' },
+                            scale: { type: 'tensor', shape: [100], dtype: 'float32' }
+                        }
+                    }
+                ],
+                edges: [
+                    { source: 'weights', target: 'assignments' },
+                    { source: 'locs', target: 'obs' },
+                    { source: 'scales', target: 'obs' },
+                    { source: 'assignments', target: 'obs' }
+                ]
+            },
+            empty: {
+                nodes: [
+                    {
+                        name: 'node1',
+                        type: 'sample',
+                        distribution: 'Normal',
+                        is_observed: false,
+                        batch_shape: [],
+                        event_shape: [],
+                        value_shape: [],
+                        plates: [],
+                        predecessors: [],
+                        successors: ['node2'],
+                        distribution_details: {}
+                    },
+                    {
+                        name: 'node2',
+                        type: 'sample',
+                        distribution: 'Bernoulli',
+                        is_observed: true,
+                        batch_shape: [],
+                        event_shape: [],
+                        value_shape: [],
+                        plates: [],
+                        predecessors: ['node1'],
+                        successors: [],
+                        distribution_details: {}
+                    }
+                ],
+                edges: [
+                    { source: 'node1', target: 'node2' }
+                ]
+            }
+        };
+
+        function loadPreset(presetName) {
+            const preset = presets[presetName];
+            if (preset) {
+                document.getElementById('graph-data-input').value = JSON.stringify(preset, null, 2);
+                if (presetName === 'simple') {
+                    document.getElementById('model-name-input').value = 'Simple Bayesian Network';
+                } else if (presetName === 'gmm') {
+                    document.getElementById('model-name-input').value = 'Gaussian Mixture Model';
+                } else {
+                    document.getElementById('model-name-input').value = 'Custom Model';
+                }
+            }
+        }
+
+        async function submitGraphData() {
+            const jsonInput = document.getElementById('graph-data-input').value.trim();
+            const modelName = document.getElementById('model-name-input').value.trim() || 'Custom Model';
+
+            if (!jsonInput) {
+                alert('Please enter graph data or select a preset.');
+                return;
+            }
+
+            try {
+                const graphData = JSON.parse(jsonInput);
+                
+                if (!graphData.nodes || !Array.isArray(graphData.nodes)) {
+                    graphData.nodes = [];
+                }
+                if (!graphData.edges || !Array.isArray(graphData.edges)) {
+                    graphData.edges = [];
+                }
+
+                try {
+                    const response = await fetch('/api/graph', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({
+                            graph_data: graphData,
+                            model_name: modelName
+                        }),
+                    });
+
+                    const data = await response.json();
+                    
+                    if (data.success) {
+                        currentGraphData = data.graph;
+                        document.getElementById('graph-title').textContent = 
+                            `Model: ${data.model_name || modelName}`;
+                        renderGraph(currentGraphData);
+                        updateStats(currentGraphData);
+                        closeInputModal();
+                    } else {
+                        console.warn('Server returned error, using local data:', data.error);
+                        currentGraphData = graphData;
+                        document.getElementById('graph-title').textContent = `Model: ${modelName}`;
+                        renderGraph(currentGraphData);
+                        updateStats(currentGraphData);
+                        closeInputModal();
+                    }
+                } catch (fetchError) {
+                    console.warn('Failed to send to server, using local data:', fetchError);
+                    currentGraphData = graphData;
+                    document.getElementById('graph-title').textContent = `Model: ${modelName}`;
+                    renderGraph(currentGraphData);
+                    updateStats(currentGraphData);
+                    closeInputModal();
+                }
+
+            } catch (error) {
+                alert('Invalid JSON format. Please check your input.\n\nError: ' + error.message);
+            }
+        }
+
+        document.getElementById('input-modal').addEventListener('click', (e) => {
+            if (e.target.id === 'input-modal') {
+                closeInputModal();
             }
         });
     </script>

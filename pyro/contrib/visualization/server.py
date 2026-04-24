@@ -64,12 +64,62 @@ class VisualizationServer:
             """
             Parse a trace and return graph data.
             
+            Priority order:
+            1. If 'graph_data' is provided: use it directly
+            2. If 'trace_data' is provided: parse it
+            3. If model is registered: execute model
+            4. Return error
+            
             Expects JSON with:
-            - trace_data: Optional pre-parsed trace data
-            - Or executes the registered model
+            - graph_data: Optional pre-parsed graph data {nodes, edges}
+            - trace_data: Optional trace data to parse
+            - args/kwargs: Arguments for model execution
             """
             try:
                 data = request.get_json() or {}
+                
+                if "graph_data" in data:
+                    graph_data = data["graph_data"]
+                    if not isinstance(graph_data, dict):
+                        return jsonify({
+                            "success": False,
+                            "error": "graph_data must be a dictionary with 'nodes' and 'edges'"
+                        }), 400
+                    
+                    if "nodes" not in graph_data:
+                        graph_data["nodes"] = []
+                    if "edges" not in graph_data:
+                        graph_data["edges"] = []
+                    if "node_names" not in graph_data:
+                        graph_data["node_names"] = [n.get("name") for n in graph_data["nodes"]]
+                    
+                    return jsonify({
+                        "success": True,
+                        "graph": graph_data,
+                        "model_name": data.get("model_name", "Custom Graph")
+                    })
+                
+                if "trace_data" in data:
+                    import pyro
+                    from pyro.contrib.visualization.graph_parser import TraceGraphParser
+                    
+                    trace_data = data["trace_data"]
+                    
+                    if hasattr(trace_data, "nodes") and hasattr(trace_data, "edges"):
+                        tr = trace_data
+                    else:
+                        return jsonify({
+                            "success": False,
+                            "error": "trace_data must be a Pyro Trace object with 'nodes' and 'edges'"
+                        }), 400
+                    
+                    graph_data = parse_trace_to_graph(tr)
+                    
+                    return jsonify({
+                        "success": True,
+                        "graph": graph_data,
+                        "model_name": data.get("model_name", "Trace Data")
+                    })
                 
                 if self.model is not None:
                     import pyro
@@ -89,14 +139,16 @@ class VisualizationServer:
                 else:
                     return jsonify({
                         "success": False,
-                        "error": "No model registered. Use register_model() or provide trace_data."
+                        "error": "No model registered. Provide 'graph_data', 'trace_data', or register a model."
                     }), 400
                     
             except Exception as e:
+                import traceback
                 return jsonify({
                     "success": False,
                     "error": str(e),
-                    "type": type(e).__name__
+                    "type": type(e).__name__,
+                    "traceback": traceback.format_exc()
                 }), 500
 
         @self.app.route("/api/execute-model", methods=["POST"])
