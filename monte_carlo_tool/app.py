@@ -287,7 +287,10 @@ class MonteCarloAnalyzer:
         }
 
         for site in sites:
-            site_samples = samples[site].detach().cpu().numpy().flatten().tolist()
+            site_tensor = samples[site].detach().cpu().numpy()
+            if site_tensor.ndim > 1:
+                site_tensor = site_tensor[:, 0]
+            site_samples = site_tensor.flatten().tolist()
             
             results["all_samples"][site] = [
                 {"index": i, "value": float(v)} 
@@ -308,9 +311,9 @@ class MonteCarloAnalyzer:
             "summary": {}
         }
 
-        n_categories = probs_tensor.shape[1]
+        n_categories = probs_tensor.shape[-1]
         for cat in range(n_categories):
-            cat_probs = probs_tensor[:, cat].flatten().tolist()
+            cat_probs = probs_tensor[..., cat].flatten().tolist()
             
             results["all_samples"][f"prob_cat_{cat}"] = [
                 {"index": i, "value": float(v)} 
