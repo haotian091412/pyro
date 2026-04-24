@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>贝叶斯回归不确定性可视化</title>
+    <script src="https://cdn.plot.ly/plotly-2.24.1.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            overflow: hidden;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            color: white;
+            padding: 30px 40px;
+        }
+        
+        .header h1 {
+            font-size: 28px;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+        
+        .header p {
+            font-size: 14px;
+            opacity: 0.9;
+        }
+        
+        .main-content {
+            display: grid;
+            grid-template-columns: 300px 1fr;
+            gap: 0;
+        }
+        
+        .sidebar {
+            background: #f8f9fa;
+            padding: 30px;
+            border-right: 1px solid #e9ecef;
+        }
+        
+        .content {
+            padding: 30px;
+        }
+        
+        .control-group {
+            margin-bottom: 25px;
+        }
+        
+        .control-group label {
+            display: block;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+        
+        .control-group input[type="range"] {
+            width: 100%;
+            height: 6px;
+            border-radius: 3px;
+            background: #ddd;
+            outline: none;
+            -webkit-appearance: none;
+        }
+        
+        .control-group input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #667eea;
+            cursor: pointer;
+            box-shadow: 0 2px 6px rgba(102, 126, 234, 0.4);
+        }
+        
+        .control-group input[type="number"] {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            font-size: 14px;
+            transition: border-color 0.3s;
+        }
+        
+        .control-group input[type="number"]:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        
+        .value-display {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 6px;
+            font-size: 13px;
+            color: #666;
+        }
+        
+        .value-display span {
+            font-weight: 600;
+            color: #667eea;
+        }
+        
+        .checkbox-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+        
+        .checkbox-group input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            cursor: pointer;
+            accent-color: #667eea;
+        }
+        
+        .checkbox-group label {
+            margin: 0;
+            cursor: pointer;
+            font-weight: 500;
+        }
+        
+        .btn {
+            width: 100%;
+            padding: 14px 24px;
+            border: none;
+            border-radius: 10px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin-bottom: 12px;
+        }
+        
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(102, 126, 234, 0.4);
+        }
+        
+        .btn-primary:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+        
+        .btn-secondary {
+            background: #e9ecef;
+            color: #495057;
+        }
+        
+        .btn-secondary:hover {
+            background: #dee2e6;
+        }
+        
+        .status {
+            padding: 15px;
+            background: #e7f5ff;
+            border-left: 4px solid #667eea;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-size: 14px;
+            color: #1e3a8a;
+        }
+        
+        .status.error {
+            background: #fef2f2;
+            border-left-color: #ef4444;
+            color: #991b1b;
+        }
+        
+        .status.success {
+            background: #f0fdf4;
+            border-left-color: #22c55e;
+            color: #166534;
+        }
+        
+        .plot-container {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+        }
+        
+        #plot {
+            width: 100%;
+            height: 600px;
+        }
+        
+        .section-title {
+            font-size: 16px;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #667eea;
+            display: inline-block;
+        }
+        
+        .legend-info {
+            margin-top: 20px;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            font-size: 13px;
+            color: #666;
+        }
+        
+        .legend-info h4 {
+            margin-bottom: 10px;
+            color: #333;
+        }
+        
+        .legend-info ul {
+            list-style: none;
+            padding: 0;
+        }
+        
+        .legend-info li {
+            display: flex;
+            align-items: center;
+            margin-bottom: 6px;
+        }
+        
+        .legend-info .color-box {
+            width: 20px;
+            height: 12px;
+            margin-right: 10px;
+            border-radius: 2px;
+        }
+        
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 20px;
+        }
+        
+        .spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #667eea;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 10px;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 15px;
+            margin-top: 20px;
+        }
+        
+        .stat-card {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 15px;
+            border-radius: 10px;
+            text-align: center;
+        }
+        
+        .stat-card .label {
+            font-size: 12px;
+            opacity: 0.9;
+            margin-bottom: 5px;
+        }
+        
+        .stat-card .value {
+            font-size: 20px;
+            font-weight: 700;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📊 贝叶斯回归不确定性可视化工具</h1>
+            <p>基于 Pyro 的贝叶斯线性回归模型，直观展示预测的不确定性范围</p>
+        </div>
+        
+        <div class="main-content">
+            <div class="sidebar">
+                <div class="control-group">
+                    <h3 class="section-title">模型参数</h3>
+                </div>
+                
+                <div class="control-group">
+                    <label for="priorScale">先验分布强度 (Prior Scale)</label>
+                    <input type="range" id="priorScale" min="0.01" max="5" step="0.01" value="1.0">
+                    <div class="value-display">
+                        <span>当前值: <span id="priorScaleValue">1.0</span></span>
+                    </div>
+                </div>
+                
+                <div class="control-group">
+                    <label for="noiseScale">观测噪声先验 (Noise Scale)</label>
+                    <input type="range" id="noiseScale" min="0.01" max="1" step="0.01" value="0.1">
+                    <div class="value-display">
+                        <span>当前值: <span id="noiseScaleValue">0.1</span></span>
+                    </div>
+                </div>
+                
+                <div class="control-group">
+                    <label for="numEpochs">训练轮数 (Epochs)</label>
+                    <input type="number" id="numEpochs" value="1000" min="100" max="5000" step="100">
+                </div>
+                
+                <div class="control-group">
+                    <label for="numSamples">后验采样数量 (Samples)</label>
+                    <input type="range" id="numSamples" min="20" max="200" step="10" value="100">
+                    <div class="value-display">
+                        <span>当前值: <span id="numSamplesValue">100</span></span>
+                    </div>
+                </div>
+                
+                <div class="control-group">
+                    <h3 class="section-title">显示选项</h3>
+                </div>
+                
+                <div class="checkbox-group">
+                    <input type="checkbox" id="showMean" checked>
+                    <label for="showMean">显示均值预测曲线</label>
+                </div>
+                
+                <div class="checkbox-group">
+                    <input type="checkbox" id="showConfidence" checked>
+                    <label for="showConfidence">显示 95% 置信区间</label>
+                </div>
+                
+                <div class="checkbox-group">
+                    <input type="checkbox" id="showSamples" checked>
+                    <label for="showSamples">显示采样曲线</label>
+                </div>
+                
+                <div class="checkbox-group">
+                    <input type="checkbox" id="showData" checked>
+                    <label for="showData">显示训练数据点</label>
+                </div>
+                
+                <button class="btn btn-primary" id="trainBtn">🚀 训练模型并预测</button>
+                <button class="btn btn-secondary" id="updateBtn">🔄 仅更新预测</button>
+                
+                <div class="loading" id="loading">
+                    <div class="spinner"></div>
+                    <p>正在处理中...</p>
+                </div>
+                
+                <div class="status" id="status">
+                    ℹ️ 点击 "训练模型并预测" 按钮开始
+                </div>
+                
+                <div class="legend-info">
+                    <h4>图例说明</h4>
+                    <ul>
+                        <li><div class="color-box" style="background: #e74c3c;"></div>均值预测曲线</li>
+                        <li><div class="color-box" style="background: rgba(231, 76, 60, 0.2);"></div>95% 置信区间</li>
+                        <li><div class="color-box" style="background: rgba(155, 89, 182); opacity: 0.3;"></div>采样曲线</li>
+                        <li><div class="color-box" style="background: #3498db;"></div>训练数据点</li>
+                    </ul>
+                </div>
+            </div>
+            
+            <div class="content">
+                <div class="plot-container">
+                    <div id="plot"></div>
+                </div>
+                
+                <div class="stats-grid" id="statsGrid" style="display: none;">
+                    <div class="stat-card">
+                        <div class="label">平均标准差</div>
+                        <div class="value" id="avgStd">-</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="label">最大不确定性</div>
+                        <div class="value" id="maxStd">-</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="label">采样数量</div>
+                        <div class="value" id="sampleCount">-</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let predictionData = null;
+        
+        // 更新滑块值显示
+        document.getElementById('priorScale').addEventListener('input', function(e) {
+            document.getElementById('priorScaleValue').textContent = e.target.value;
+        });
+        
+        document.getElementById('noiseScale').addEventListener('input', function(e) {
+            document.getElementById('noiseScaleValue').textContent = e.target.value;
+        });
+        
+        document.getElementById('numSamples').addEventListener('input', function(e) {
+            document.getElementById('numSamplesValue').textContent = e.target.value;
+        });
+        
+        // 显示/隐藏选项
+        ['showMean', 'showConfidence', 'showSamples', 'showData'].forEach(id => {
+            document.getElementById(id).addEventListener('change', function() {
+                if (predictionData) {
+                    updatePlot(predictionData);
+                }
+            });
+        });
+        
+        // 训练模型
+        document.getElementById('trainBtn').addEventListener('click', async function() {
+            showLoading(true);
+            updateStatus('正在训练模型...', 'info');
+            
+            try {
+                const response = await fetch('/api/train', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        prior_scale: parseFloat(document.getElementById('priorScale').value),
+                        noise_scale: parseFloat(document.getElementById('noiseScale').value),
+                        num_epochs: parseInt(document.getElementById('numEpochs').value),
+                        lr: 0.01
+                    })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    updateStatus('模型训练完成！正在进行预测...', 'success');
+                    await runPrediction();
+                } else {
+                    updateStatus('训练失败: ' + (data.error || '未知错误'), 'error');
+                }
+            } catch (error) {
+                updateStatus('网络错误: ' + error.message, 'error');
+            } finally {
+                showLoading(false);
+            }
+        });
+        
+        // 仅更新预测
+        document.getElementById('updateBtn').addEventListener('click', async function() {
+            if (!predictionData) {
+                updateStatus('请先训练模型', 'error');
+                return;
+            }
+            await runPrediction();
+        });
+        
+        async function runPrediction() {
+            showLoading(true);
+            updateStatus('正在进行后验采样...', 'info');
+            
+            try {
+                const response = await fetch('/api/predict', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        num_samples: parseInt(document.getElementById('numSamples').value)
+                    })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    predictionData = data;
+                    updatePlot(data);
+                    updateStats(data);
+                    updateStatus('预测完成！显示 ' + data.samples.length + ' 条采样曲线', 'success');
+                } else {
+                    updateStatus('预测失败: ' + (data.error || '未知错误'), 'error');
+                }
+            } catch (error) {
+                updateStatus('网络错误: ' + error.message, 'error');
+            } finally {
+                showLoading(false);
+            }
+        }
+        
+        function updatePlot(data) {
+            const showMean = document.getElementById('showMean').checked;
+            const showConfidence = document.getElementById('showConfidence').checked;
+            const showSamples = document.getElementById('showSamples').checked;
+            const showData = document.getElementById('showData').checked;
+            
+            const traces = [];
+            
+            // 置信区间 (放在最底层)
+            if (showConfidence) {
+                traces.push({
+                    x: data.X_new.concat(data.X_new.slice().reverse()),
+                    y: data.upper_95.concat(data.lower_95.slice().reverse()),
+                    fill: 'toself',
+                    fillcolor: 'rgba(231, 76, 60, 0.15)',
+                    line: { color: 'transparent' },
+                    name: '95% 置信区间',
+                    showlegend: true
+                });
+            }
+            
+            // 采样曲线
+            if (showSamples && data.samples) {
+                const maxSamplesToShow = Math.min(data.samples.length, 20);
+                for (let i = 0; i < maxSamplesToShow; i++) {
+                    traces.push({
+                        x: data.X_new,
+                        y: data.samples[i],
+                        mode: 'lines',
+                        line: {
+                            color: 'rgba(155, 89, 182, 0.3)',
+                            width: 1
+                        },
+                        name: `采样 ${i + 1}`,
+                        showlegend: i === 0,
+                        hoverinfo: 'none'
+                    });
+                }
+            }
+            
+            // 均值预测曲线
+            if (showMean) {
+                traces.push({
+                    x: data.X_new,
+                    y: data.mean,
+                    mode: 'lines',
+                    line: {
+                        color: '#e74c3c',
+                        width: 3
+                    },
+                    name: '均值预测',
+                    showlegend: true
+                });
+            }
+            
+            // 训练数据点
+            if (showData && data.X_data) {
+                traces.push({
+                    x: data.X_data,
+                    y: data.y_data,
+                    mode: 'markers',
+                    marker: {
+                        color: '#3498db',
+                        size: 8,
+                        opacity: 0.8,
+                        line: {
+                            color: '#2980b9',
+                            width: 1
+                        }
+                    },
+                    name: '训练数据',
+                    showlegend: true
+                });
+            }
+            
+            const layout = {
+                title: {
+                    text: '贝叶斯线性回归 - 不确定性可视化',
+                    font: {
+                        size: 20,
+                        color: '#333'
+                    },
+                    x: 0.5
+                },
+                xaxis: {
+                    title: '输入 X',
+                    gridcolor: '#eee',
+                    zerolinecolor: '#ddd'
+                },
+                yaxis: {
+                    title: '输出 Y',
+                    gridcolor: '#eee',
+                    zerolinecolor: '#ddd'
+                },
+                showlegend: true,
+                legend: {
+                    x: 0.02,
+                    y: 0.98,
+                    bgcolor: 'rgba(255, 255, 255, 0.9)',
+                    bordercolor: '#ddd',
+                    borderwidth: 1
+                },
+                margin: {
+                    l: 60,
+                    r: 30,
+                    t: 80,
+                    b: 60
+                },
+                paper_bgcolor: 'white',
+                plot_bgcolor: '#fafafa'
+            };
+            
+            Plotly.newPlot('plot', traces, layout, {
+                responsive: true,
+                displayModeBar: true
+            });
+        }
+        
+        function updateStats(data) {
+            const statsGrid = document.getElementById('statsGrid');
+            statsGrid.style.display = 'grid';
+            
+            const avgStd = data.std.reduce((a, b) => a + b, 0) / data.std.length;
+            const maxStd = Math.max(...data.std);
+            
+            document.getElementById('avgStd').textContent = avgStd.toFixed(3);
+            document.getElementById('maxStd').textContent = maxStd.toFixed(3);
+            document.getElementById('sampleCount').textContent = data.samples.length;
+        }
+        
+        function showLoading(show) {
+            document.getElementById('loading').style.display = show ? 'block' : 'none';
+            document.getElementById('trainBtn').disabled = show;
+            document.getElementById('updateBtn').disabled = show;
+        }
+        
+        function updateStatus(message, type) {
+            const status = document.getElementById('status');
+            status.textContent = message;
+            status.className = 'status';
+            
+            if (type === 'error') {
+                status.classList.add('error');
+            } else if (type === 'success') {
+                status.classList.add('success');
+            }
+        }
+        
+        // 初始化空图表
+        Plotly.newPlot('plot', [{
+            x: [],
+            y: [],
+            mode: 'lines',
+            name: '等待数据...'
+        }], {
+            title: '贝叶斯线性回归 - 不确定性可视化',
+            xaxis: { title: '输入 X' },
+            yaxis: { title: '输出 Y' },
+            showlegend: true
+        });
+    </script>
+</body>
+</html>
