@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Latent Space Interactive Interface</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background-color: #f5f5f5;
+            color: #333;
+            line-height: 1.6;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        
+        header {
+            text-align: center;
+            margin-bottom: 30px;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-radius: 10px;
+        }
+        
+        header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+        
+        header p {
+            font-size: 1.2em;
+            opacity: 0.9;
+        }
+        
+        .main-content {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+        }
+        
+        @media (max-width: 1000px) {
+            .main-content {
+                grid-template-columns: 1fr;
+            }
+        }
+        
+        .panel {
+            background: white;
+            border-radius: 10px;
+            padding: 25px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+        }
+        
+        .panel h2 {
+            font-size: 1.5em;
+            margin-bottom: 20px;
+            color: #444;
+            border-bottom: 2px solid #667eea;
+            padding-bottom: 10px;
+        }
+        
+        .control-group {
+            margin-bottom: 25px;
+        }
+        
+        .control-group h3 {
+            font-size: 1.2em;
+            margin-bottom: 15px;
+            color: #555;
+        }
+        
+        .slider-container {
+            margin-bottom: 20px;
+            padding: 15px;
+            background: #f9f9f9;
+            border-radius: 8px;
+            border-left: 4px solid #667eea;
+        }
+        
+        .slider-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        
+        .slider-header label {
+            font-weight: 600;
+            color: #444;
+        }
+        
+        .slider-value {
+            background: #667eea;
+            color: white;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 0.9em;
+            font-weight: 500;
+        }
+        
+        .slider-controls {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .slider-controls input[type="range"] {
+            flex: 1;
+            height: 8px;
+            -webkit-appearance: none;
+            background: #ddd;
+            border-radius: 4px;
+            outline: none;
+        }
+        
+        .slider-controls input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 20px;
+            height: 20px;
+            background: #667eea;
+            border-radius: 50%;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+        
+        .slider-controls input[type="range"]::-webkit-slider-thumb:hover {
+            background: #764ba2;
+        }
+        
+        .slider-controls input[type="number"] {
+            width: 80px;
+            padding: 5px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            text-align: center;
+        }
+        
+        .fixed-checkbox {
+            margin-left: 10px;
+        }
+        
+        .fixed-checkbox label {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 0.9em;
+            color: #666;
+        }
+        
+        .button-group {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-top: 20px;
+        }
+        
+        button {
+            padding: 12px 20px;
+            border: none;
+            border-radius: 6px;
+            font-size: 1em;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+        }
+        
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 10px rgba(102, 126, 234, 0.4);
+        }
+        
+        .btn-secondary {
+            background: #f0f0f0;
+            color: #444;
+        }
+        
+        .btn-secondary:hover {
+            background: #e0e0e0;
+        }
+        
+        .btn-success {
+            background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+            color: white;
+        }
+        
+        .btn-success:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 10px rgba(17, 153, 142, 0.4);
+        }
+        
+        .image-display {
+            text-align: center;
+            padding: 20px;
+        }
+        
+        .generated-image {
+            max-width: 300px;
+            max-height: 300px;
+            border: 3px solid #ddd;
+            border-radius: 8px;
+            background: white;
+            padding: 10px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+        }
+        
+        .image-info {
+            margin-top: 15px;
+            font-size: 0.9em;
+            color: #666;
+        }
+        
+        .z-values-display {
+            margin-top: 20px;
+            padding: 15px;
+            background: #f9f9f9;
+            border-radius: 8px;
+            font-family: monospace;
+            font-size: 0.9em;
+            word-break: break-all;
+        }
+        
+        .grid-section {
+            margin-top: 30px;
+            grid-column: 1 / -1;
+        }
+        
+        .grid-controls {
+            display: flex;
+            gap: 15px;
+            align-items: center;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+        
+        .grid-controls label {
+            font-weight: 600;
+            color: #555;
+        }
+        
+        .grid-controls input {
+            width: 80px;
+            padding: 5px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        
+        .grid-image {
+            max-width: 100%;
+            height: auto;
+            border: 3px solid #ddd;
+            border-radius: 8px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+        }
+        
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 20px;
+            color: #667eea;
+        }
+        
+        .loading.active {
+            display: block;
+        }
+        
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 10px;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .error-message {
+            display: none;
+            background: #ffdddd;
+            color: #d8000c;
+            padding: 15px;
+            border-radius: 6px;
+            margin-top: 20px;
+        }
+        
+        .error-message.active {
+            display: block;
+        }
+        
+        .model-info {
+            margin-bottom: 20px;
+            padding: 15px;
+            background: #e8f4fd;
+            border-radius: 8px;
+            border-left: 4px solid #2196F3;
+        }
+        
+        .model-info p {
+            margin: 5px 0;
+            color: #333;
+        }
+        
+        .history-section {
+            margin-top: 30px;
+        }
+        
+        .history-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+            gap: 10px;
+            margin-top: 15px;
+        }
+        
+        .history-item {
+            text-align: center;
+            cursor: pointer;
+            transition: transform 0.3s;
+        }
+        
+        .history-item:hover {
+            transform: scale(1.05);
+        }
+        
+        .history-item img {
+            width: 100%;
+            border-radius: 4px;
+            border: 2px solid #ddd;
+        }
+        
+        .history-item p {
+            font-size: 0.8em;
+            color: #666;
+            margin-top: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Latent Space Interactive Interface</h1>
+            <p>Control VAE generation by manipulating latent variables in real-time</p>
+        </header>
+        
+        <div class="main-content">
+            <div class="panel">
+                <h2>Latent Space Controls</h2>
+                
+                <div class="model-info" id="modelInfo">
+                    <p><strong>Model Status:</strong> Loading...</p>
+                    <p><strong>Latent Dimension:</strong> -</p>
+                </div>
+                
+                <div class="control-group">
+                    <h3>Latent Variables (z)</h3>
+                    <div id="slidersContainer">
+                    </div>
+                </div>
+                
+                <div class="button-group">
+                    <button class="btn-primary" id="sampleBtn">Random Sample z</button>
+                    <button class="btn-secondary" id="resetBtn">Reset to Zero</button>
+                    <button class="btn-success" id="generateBtn">Generate</button>
+                </div>
+                
+                <div class="z-values-display" id="zValuesDisplay">
+                    Current z: []
+                </div>
+                
+                <div class="error-message" id="errorMessage">
+                    Error: Something went wrong
+                </div>
+            </div>
+            
+            <div class="panel">
+                <h2>Generated Output</h2>
+                
+                <div class="loading" id="loading">
+                    <div class="spinner"></div>
+                    <p>Generating...</p>
+                </div>
+                
+                <div class="image-display" id="imageDisplay">
+                    <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABwAAAAcCAYAAAByDd+UAAAAJklEQVR42u3OMQ0AAAgDsN5/0YIYhFhQUFBQUFBQaNwB2wYF3gAAAABJRU5ErkJggg==" 
+                         alt="Generated Image" class="generated-image" id="generatedImage">
+                    <div class="image-info">
+                        Adjust the sliders and click "Generate" to create new images
+                    </div>
+                </div>
+                
+                <div class="history-section">
+                    <h3>Generation History</h3>
+                    <div class="history-grid" id="historyGrid">
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="panel grid-section" id="gridSection" style="display: none;">
+            <h2>2D Latent Space Grid</h2>
+            <p style="margin-bottom: 20px; color: #666;">
+                Visualize the continuity of the latent space by generating images on a grid
+            </p>
+            
+            <div class="grid-controls">
+                <label>Grid Size:</label>
+                <input type="number" id="gridSize" value="10" min="5" max="20">
+                
+                <label>z1 Range:</label>
+                <input type="number" id="z1Min" value="-3" step="0.5">
+                <span>to</span>
+                <input type="number" id="z1Max" value="3" step="0.5">
+                
+                <label>z2 Range:</label>
+                <input type="number" id="z2Min" value="-3" step="0.5">
+                <span>to</span>
+                <input type="number" id="z2Max" value="3" step="0.5">
+                
+                <button class="btn-primary" id="generateGridBtn">Generate Grid</button>
+            </div>
+            
+            <div class="loading" id="gridLoading">
+                <div class="spinner"></div>
+                <p>Generating grid...</p>
+            </div>
+            
+            <div class="image-display" id="gridDisplay">
+                <img src="" alt="Latent Grid" class="grid-image" id="gridImage">
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let z_dim = 2;
+        let currentZ = [];
+        let fixedDims = {};
+        let history = [];
+        const MAX_HISTORY = 20;
+
+        const API_BASE = 'http://localhost:5000/api';
+
+        async function init() {
+            try {
+                const response = await fetch(`${API_BASE}/model_info`);
+                const data = await response.json();
+                
+                z_dim = data.z_dim;
+                currentZ = new Array(z_dim).fill(0);
+                
+                updateModelInfo(data);
+                createSliders();
+                updateZDisplay();
+                
+                if (z_dim === 2) {
+                    document.getElementById('gridSection').style.display = 'block';
+                }
+                
+                await generate();
+            } catch (error) {
+                console.error('Error initializing:', error);
+                showError('Could not connect to server. Please make sure the Flask backend is running.');
+            }
+        }
+
+        function updateModelInfo(data) {
+            const modelInfo = document.getElementById('modelInfo');
+            modelInfo.innerHTML = `
+                <p><strong>Model Status:</strong> ${data.status === 'loaded' ? 'Ready' : 'Not Loaded'}</p>
+                <p><strong>Latent Dimension:</strong> ${data.z_dim}</p>
+            `;
+        }
+
+        function createSliders() {
+            const container = document.getElementById('slidersContainer');
+            container.innerHTML = '';
+            
+            for (let i = 0; i < z_dim; i++) {
+                const sliderDiv = document.createElement('div');
+                sliderDiv.className = 'slider-container';
+                sliderDiv.innerHTML = `
+                    <div class="slider-header">
+                        <label>z[${i}]</label>
+                        <span class="slider-value" id="value${i}">0.00</span>
+                    </div>
+                    <div class="slider-controls">
+                        <input type="range" id="slider${i}" min="-5" max="5" step="0.1" value="0" 
+                               oninput="updateSliderValue(${i})">
+                        <input type="number" id="number${i}" min="-5" max="5" step="0.1" value="0"
+                               oninput="updateNumberValue(${i})">
+                        <div class="fixed-checkbox">
+                            <label>
+                                <input type="checkbox" id="fixed${i}" onchange="toggleFixed(${i})">
+                                Fixed
+                            </label>
+                        </div>
+                    </div>
+                `;
+                container.appendChild(sliderDiv);
+            }
+        }
+
+        function updateSliderValue(index) {
+            const slider = document.getElementById(`slider${index}`);
+            const number = document.getElementById(`number${index}`);
+            const valueDisplay = document.getElementById(`value${index}`);
+            
+            const value = parseFloat(slider.value);
+            number.value = value;
+            valueDisplay.textContent = value.toFixed(2);
+            currentZ[index] = value;
+            
+            updateZDisplay();
+        }
+
+        function updateNumberValue(index) {
+            const slider = document.getElementById(`slider${index}`);
+            const number = document.getElementById(`number${index}`);
+            const valueDisplay = document.getElementById(`value${index}`);
+            
+            let value = parseFloat(number.value);
+            value = Math.max(-5, Math.min(5, value));
+            
+            slider.value = value;
+            valueDisplay.textContent = value.toFixed(2);
+            currentZ[index] = value;
+            
+            updateZDisplay();
+        }
+
+        function toggleFixed(index) {
+            const checkbox = document.getElementById(`fixed${index}`);
+            if (checkbox.checked) {
+                fixedDims[index] = currentZ[index];
+            } else {
+                delete fixedDims[index];
+            }
+            updateZDisplay();
+        }
+
+        function updateZDisplay() {
+            const display = document.getElementById('zValuesDisplay');
+            let zString = 'Current z: [';
+            
+            for (let i = 0; i < z_dim; i++) {
+                const isFixed = fixedDims[i] !== undefined;
+                const value = currentZ[i].toFixed(2);
+                zString += isFixed ? `<strong>${value} (fixed)</strong>` : value;
+                if (i < z_dim - 1) zString += ', ';
+            }
+            
+            zString += ']';
+            display.innerHTML = zString;
+        }
+
+        async function sampleZ() {
+            try {
+                const response = await fetch(`${API_BASE}/sample_z?num_samples=1`);
+                const data = await response.json();
+                
+                const sampledZ = data.z[0];
+                
+                for (let i = 0; i < z_dim; i++) {
+                    if (fixedDims[i] === undefined) {
+                        currentZ[i] = Math.max(-5, Math.min(5, sampledZ[i]));
+                        updateUIWithZ(i);
+                    }
+                }
+                
+                updateZDisplay();
+                await generate();
+            } catch (error) {
+                console.error('Error sampling z:', error);
+                showError('Could not sample z from server.');
+            }
+        }
+
+        function updateUIWithZ(index) {
+            const slider = document.getElementById(`slider${index}`);
+            const number = document.getElementById(`number${index}`);
+            const valueDisplay = document.getElementById(`value${index}`);
+            
+            const value = currentZ[index];
+            slider.value = value;
+            number.value = value;
+            valueDisplay.textContent = value.toFixed(2);
+        }
+
+        function resetZ() {
+            for (let i = 0; i < z_dim; i++) {
+                if (fixedDims[i] === undefined) {
+                    currentZ[i] = 0;
+                    updateUIWithZ(i);
+                }
+            }
+            updateZDisplay();
+            generate();
+        }
+
+        async function generate() {
+            showLoading(true);
+            hideError();
+            
+            try {
+                const response = await fetch(`${API_BASE}/generate`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ z: currentZ }),
+                });
+                
+                const data = await response.json();
+                
+                if (data.error) {
+                    throw new Error(data.error);
+                }
+                
+                updateGeneratedImage(data.image);
+                addToHistory(data.image, currentZ);
+                
+            } catch (error) {
+                console.error('Error generating:', error);
+                showError(error.message);
+            } finally {
+                showLoading(false);
+            }
+        }
+
+        function updateGeneratedImage(imageData) {
+            const img = document.getElementById('generatedImage');
+            img.src = imageData;
+        }
+
+        function addToHistory(imageData, z) {
+            history.unshift({ image: imageData, z: [...z] });
+            
+            if (history.length > MAX_HISTORY) {
+                history.pop();
+            }
+            
+            updateHistoryDisplay();
+        }
+
+        function updateHistoryDisplay() {
+            const grid = document.getElementById('historyGrid');
+            grid.innerHTML = '';
+            
+            history.forEach((item, index) => {
+                const div = document.createElement('div');
+                div.className = 'history-item';
+                div.innerHTML = `
+                    <img src="${item.image}" alt="History ${index + 1}">
+                    <p>#${index + 1}</p>
+                `;
+                div.onclick = () => loadFromHistory(index);
+                grid.appendChild(div);
+            });
+        }
+
+        function loadFromHistory(index) {
+            const item = history[index];
+            currentZ = [...item.z];
+            
+            for (let i = 0; i < z_dim; i++) {
+                updateUIWithZ(i);
+            }
+            
+            updateZDisplay();
+            updateGeneratedImage(item.image);
+        }
+
+        async function generateGrid() {
+            if (z_dim !== 2) {
+                showError('Grid generation is only supported for 2D latent space.');
+                return;
+            }
+            
+            const gridSize = parseInt(document.getElementById('gridSize').value);
+            const z1Min = parseFloat(document.getElementById('z1Min').value);
+            const z1Max = parseFloat(document.getElementById('z1Max').value);
+            const z2Min = parseFloat(document.getElementById('z2Min').value);
+            const z2Max = parseFloat(document.getElementById('z2Max').value);
+            
+            showGridLoading(true);
+            hideError();
+            
+            try {
+                const url = `${API_BASE}/generate_grid?grid_size=${gridSize}&z1_min=${z1Min}&z1_max=${z1Max}&z2_min=${z2Min}&z2_max=${z2Max}`;
+                const response = await fetch(url);
+                const data = await response.json();
+                
+                if (data.error) {
+                    throw new Error(data.error);
+                }
+                
+                const gridImg = document.getElementById('gridImage');
+                gridImg.src = data.image;
+                
+            } catch (error) {
+                console.error('Error generating grid:', error);
+                showError(error.message);
+            } finally {
+                showGridLoading(false);
+            }
+        }
+
+        function showLoading(show) {
+            const loading = document.getElementById('loading');
+            const imageDisplay = document.getElementById('imageDisplay');
+            
+            if (show) {
+                loading.classList.add('active');
+                imageDisplay.style.opacity = '0.5';
+            } else {
+                loading.classList.remove('active');
+                imageDisplay.style.opacity = '1';
+            }
+        }
+
+        function showGridLoading(show) {
+            const loading = document.getElementById('gridLoading');
+            const display = document.getElementById('gridDisplay');
+            
+            if (show) {
+                loading.classList.add('active');
+                display.style.opacity = '0.5';
+            } else {
+                loading.classList.remove('active');
+                display.style.opacity = '1';
+            }
+        }
+
+        function showError(message) {
+            const errorDiv = document.getElementById('errorMessage');
+            errorDiv.textContent = 'Error: ' + message;
+            errorDiv.classList.add('active');
+        }
+
+        function hideError() {
+            const errorDiv = document.getElementById('errorMessage');
+            errorDiv.classList.remove('active');
+        }
+
+        document.getElementById('sampleBtn').onclick = sampleZ;
+        document.getElementById('resetBtn').onclick = resetZ;
+        document.getElementById('generateBtn').onclick = generate;
+        document.getElementById('generateGridBtn').onclick = generateGrid;
+
+        let debounceTimer;
+        document.addEventListener('input', function(e) {
+            if (e.target.type === 'range' || e.target.type === 'number') {
+                clearTimeout(debounceTimer);
+                debounceTimer = setTimeout(generate, 300);
+            }
+        });
+
+        init();
+    </script>
+</body>
+</html>
