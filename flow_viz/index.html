@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Flow Transform 3D Visualization</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            color: #ffffff;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+        
+        #container {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+        
+        #header {
+            padding: 15px 30px;
+            background: rgba(0, 0, 0, 0.3);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        #header h1 {
+            font-size: 24px;
+            font-weight: 600;
+            background: linear-gradient(90deg, #00d4ff, #7b2cbf);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        
+        #main-content {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+        
+        #canvas-container {
+            flex: 1;
+            position: relative;
+        }
+        
+        #canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        
+        #controls {
+            width: 320px;
+            background: rgba(0, 0, 0, 0.4);
+            border-left: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 20px;
+            overflow-y: auto;
+        }
+        
+        .control-section {
+            margin-bottom: 25px;
+        }
+        
+        .control-section h3 {
+            font-size: 14px;
+            font-weight: 600;
+            text-transform: uppercase;
+            color: #00d4ff;
+            margin-bottom: 15px;
+            letter-spacing: 1px;
+        }
+        
+        .layer-info {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 10px;
+        }
+        
+        .layer-info h4 {
+            font-size: 13px;
+            margin-bottom: 8px;
+            color: #7b2cbf;
+        }
+        
+        .layer-info p {
+            font-size: 12px;
+            color: #cccccc;
+        }
+        
+        .layer-btn {
+            width: 100%;
+            padding: 12px;
+            margin-bottom: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            background: rgba(255, 255, 255, 0.05);
+            color: #ffffff;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-align: left;
+            font-size: 13px;
+        }
+        
+        .layer-btn:hover {
+            background: rgba(0, 212, 255, 0.1);
+            border-color: #00d4ff;
+        }
+        
+        .layer-btn.active {
+            background: rgba(123, 44, 191, 0.3);
+            border-color: #7b2cbf;
+        }
+        
+        .animation-controls {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        
+        .animation-buttons {
+            display: flex;
+            gap: 10px;
+        }
+        
+        .btn {
+            flex: 1;
+            padding: 10px 15px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 500;
+            transition: all 0.3s ease;
+        }
+        
+        .btn-primary {
+            background: linear-gradient(90deg, #00d4ff, #7b2cbf);
+            color: #ffffff;
+        }
+        
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 15px rgba(0, 212, 255, 0.3);
+        }
+        
+        .btn-secondary {
+            background: rgba(255, 255, 255, 0.1);
+            color: #ffffff;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        
+        .btn-secondary:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+        
+        .slider-container {
+            margin-top: 10px;
+        }
+        
+        .slider-container label {
+            display: block;
+            font-size: 12px;
+            color: #cccccc;
+            margin-bottom: 5px;
+        }
+        
+        .slider-container input[type="range"] {
+            width: 100%;
+            height: 6px;
+            border-radius: 3px;
+            background: rgba(255, 255, 255, 0.1);
+            outline: none;
+            -webkit-appearance: none;
+        }
+        
+        .slider-container input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #00d4ff;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .slider-container input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+            box-shadow: 0 0 10px rgba(0, 212, 255, 0.5);
+        }
+        
+        .checkbox-container {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+        
+        .checkbox-container input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            cursor: pointer;
+            accent-color: #7b2cbf;
+        }
+        
+        .checkbox-container label {
+            font-size: 13px;
+            cursor: pointer;
+        }
+        
+        #layer-slider {
+            width: 100%;
+            margin-top: 10px;
+        }
+        
+        #layer-display {
+            text-align: center;
+            font-size: 14px;
+            margin-top: 10px;
+            color: #00d4ff;
+        }
+        
+        #status {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px 15px;
+            border-radius: 6px;
+            font-size: 13px;
+            z-index: 100;
+        }
+        
+        #legend {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 15px;
+            border-radius: 8px;
+            font-size: 12px;
+            z-index: 100;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 8px;
+        }
+        
+        .legend-color {
+            width: 20px;
+            height: 3px;
+            border-radius: 2px;
+        }
+        
+        .legend-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+        }
+        
+        #loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 18px;
+            color: #00d4ff;
+            z-index: 200;
+        }
+        
+        .spinner {
+            border: 3px solid rgba(0, 212, 255, 0.1);
+            border-top: 3px solid #00d4ff;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 15px;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <div id="header">
+            <h1>Flow Transform 3D Visualization</h1>
+        </div>
+        
+        <div id="main-content">
+            <div id="canvas-container">
+                <div id="loading">
+                    <div class="spinner"></div>
+                    <div>Loading data...</div>
+                </div>
+                <div id="status" style="display: none;">Ready</div>
+                <canvas id="canvas"></canvas>
+                <div id="legend" style="display: none;">
+                    <div class="legend-item">
+                        <div class="legend-dot" style="background: #00d4ff;"></div>
+                        <span>Current Layer Points</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-dot" style="background: rgba(255, 255, 255, 0.3);"></div>
+                        <span>Other Layers (Ghost)</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: linear-gradient(90deg, #ff6b6b, #7b2cbf, #00d4ff);"></div>
+                        <span>Trajectory Lines</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div id="controls">
+                <div class="control-section">
+                    <h3>Layer Information</h3>
+                    <div id="layers-container"></div>
+                </div>
+                
+                <div class="control-section">
+                    <h3>Animation Controls</h3>
+                    <div class="animation-controls">
+                        <div class="animation-buttons">
+                            <button id="play-btn" class="btn btn-primary">Play</button>
+                            <button id="pause-btn" class="btn btn-secondary">Pause</button>
+                            <button id="reset-btn" class="btn btn-secondary">Reset</button>
+                        </div>
+                        
+                        <div class="slider-container">
+                            <label>Animation Speed (ms per frame)</label>
+                            <input type="range" id="speed-slider" min="100" max="2000" value="800" step="100">
+                            <div id="speed-display" style="text-align: center; margin-top: 5px; color: #cccccc; font-size: 12px;">800 ms</div>
+                        </div>
+                        
+                        <div class="slider-container">
+                            <label>Current Layer</label>
+                            <input type="range" id="layer-slider" min="0" max="6" value="0" step="1">
+                            <div id="layer-display">Layer 0: Base Distribution</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="control-section">
+                    <h3>Display Options</h3>
+                    <div class="checkbox-container">
+                        <input type="checkbox" id="show-trajectories" checked>
+                        <label for="show-trajectories">Show Trajectories</label>
+                    </div>
+                    <div class="checkbox-container">
+                        <input type="checkbox" id="show-other-layers">
+                        <label for="show-other-layers">Show All Layers (Ghost)</label>
+                    </div>
+                    <div class="checkbox-container">
+                        <input type="checkbox" id="animate-trajectories">
+                        <label for="animate-trajectories">Animate Trajectories</label>
+                    </div>
+                    
+                    <div class="slider-container">
+                        <label>Point Size</label>
+                        <input type="range" id="point-size" min="1" max="10" value="3" step="0.5">
+                    </div>
+                    
+                    <div class="slider-container">
+                        <label>Line Opacity</label>
+                        <input type="range" id="line-opacity" min="0" max="100" value="30" step="5">
+                    </div>
+                </div>
+                
+                <div class="control-section">
+                    <h3>Camera Controls</h3>
+                    <div style="font-size: 12px; color: #cccccc; line-height: 1.6;">
+                        <p><strong>Left Click + Drag:</strong> Rotate view</p>
+                        <p><strong>Right Click + Drag:</strong> Pan</p>
+                        <p><strong>Scroll:</strong> Zoom in/out</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        let scene, camera, renderer;
+        let currentLayer = 0;
+        let animationId = null;
+        let isPlaying = false;
+        let animationSpeed = 800;
+        let showTrajectories = true;
+        let showOtherLayers = false;
+        let animateTrajectories = false;
+        let pointSize = 3;
+        let lineOpacity = 0.3;
+        let flowData = null;
+        
+        let pointClouds = [];
+        let trajectoryLines = [];
+        let currentPoints = null;
+        let ghostPoints = [];
+        let animationProgress = 0;
+        let animationStartTime = 0;
+        let animationDirection = 1;
+        let cameraControls = {
+            isDragging: false,
+            previousMousePosition: { x: 0, y: 0 },
+            rotation: { x: 0, y: 0 },
+            zoom: 500,
+            pan: { x: 0, y: 0 }
+        };
+        
+        function initThreeJS() {
+            const canvas = document.getElementById('canvas');
+            const container = document.getElementById('canvas-container');
+            
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0a0a1a);
+            
+            camera = new THREE.PerspectiveCamera(
+                60,
+                container.clientWidth / container.clientHeight,
+                0.1,
+                10000
+            );
+            camera.position.z = 30;
+            camera.position.y = 15;
+            camera.lookAt(0, 0, 0);
+            
+            renderer = new THREE.WebGLRenderer({ 
+                canvas: canvas,
+                antialias: true 
+            });
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+            scene.add(ambientLight);
+            
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            directionalLight.position.set(10, 20, 10);
+            scene.add(directionalLight);
+            
+            const pointLight = new THREE.PointLight(0x00d4ff, 0.5, 100);
+            pointLight.position.set(-10, 10, 10);
+            scene.add(pointLight);
+            
+            const axesHelper = new THREE.AxesHelper(5);
+            scene.add(axesHelper);
+            
+            const gridHelper = new THREE.GridHelper(50, 50, 0x333333, 0x222222);
+            scene.add(gridHelper);
+            
+            setupEventListeners();
+            animate();
+        }
+        
+        function setupEventListeners() {
+            const canvas = document.getElementById('canvas');
+            
+            canvas.addEventListener('mousedown', onMouseDown);
+            canvas.addEventListener('mousemove', onMouseMove);
+            canvas.addEventListener('mouseup', onMouseUp);
+            canvas.addEventListener('wheel', onMouseWheel);
+            canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+            
+            window.addEventListener('resize', onWindowResize);
+        }
+        
+        function onMouseDown(event) {
+            if (event.button === 0 || event.button === 2) {
+                cameraControls.isDragging = true;
+                cameraControls.previousMousePosition = {
+                    x: event.clientX,
+                    y: event.clientY
+                };
+            }
+        }
+        
+        function onMouseMove(event) {
+            if (!cameraControls.isDragging) return;
+            
+            const deltaMove = {
+                x: event.clientX - cameraControls.previousMousePosition.x,
+                y: event.clientY - cameraControls.previousMousePosition.y
+            };
+            
+            if (event.button === 0) {
+                cameraControls.rotation.y += deltaMove.x * 0.005;
+                cameraControls.rotation.x += deltaMove.y * 0.005;
+            } else if (event.button === 2) {
+                cameraControls.pan.x -= deltaMove.x * 0.02;
+                cameraControls.pan.y += deltaMove.y * 0.02;
+            }
+            
+            cameraControls.previousMousePosition = {
+                x: event.clientX,
+                y: event.clientY
+            };
+        }
+        
+        function onMouseUp() {
+            cameraControls.isDragging = false;
+        }
+        
+        function onMouseWheel(event) {
+            event.preventDefault();
+            cameraControls.zoom += event.deltaY * 0.5;
+            cameraControls.zoom = Math.max(50, Math.min(1000, cameraControls.zoom));
+        }
+        
+        function onWindowResize() {
+            const container = document.getElementById('canvas-container');
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        }
+        
+        function updateCamera() {
+            const radius = cameraControls.zoom * 0.03;
+            const theta = cameraControls.rotation.y;
+            const phi = cameraControls.rotation.x;
+            
+            camera.position.x = radius * Math.sin(theta) * Math.cos(phi) + cameraControls.pan.x;
+            camera.position.y = radius * Math.sin(phi) + cameraControls.pan.y;
+            camera.position.z = radius * Math.cos(theta) * Math.cos(phi);
+            
+            camera.lookAt(cameraControls.pan.x, cameraControls.pan.y, 0);
+        }
+        
+        function getLayerColor(layerIndex, totalLayers) {
+            const hue = (layerIndex / totalLayers) * 0.8;
+            const color = new THREE.Color();
+            color.setHSL(hue, 0.8, 0.5);
+            return color;
+        }
+        
+        function createPointCloud(points, color, size, opacity = 1.0) {
+            const geometry = new THREE.BufferGeometry();
+            const positions = new Float32Array(points.length * 3);
+            const colors = new Float32Array(points.length * 3);
+            
+            for (let i = 0; i < points.length; i++) {
+                positions[i * 3] = points[i][0];
+                positions[i * 3 + 1] = points[i][1];
+                positions[i * 3 + 2] = points[i][2];
+                
+                colors[i * 3] = color.r;
+                colors[i * 3 + 1] = color.g;
+                colors[i * 3 + 2] = color.b;
+            }
+            
+            geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+            
+            const material = new THREE.PointsMaterial({
+                size: size,
+                vertexColors: true,
+                transparent: opacity < 1.0,
+                opacity: opacity,
+                sizeAttenuation: true
+            });
+            
+            return new THREE.Points(geometry, material);
+        }
+        
+        function createTrajectoryLine(trajectory, color, opacity) {
+            const points = trajectory.map(p => new THREE.Vector3(p[0], p[1], p[2]));
+            const geometry = new THREE.BufferGeometry().setFromPoints(points);
+            
+            const material = new THREE.LineBasicMaterial({
+                color: color,
+                transparent: true,
+                opacity: opacity
+            });
+            
+            return new THREE.Line(geometry, material);
+        }
+        
+        function createInterpolatedPoints(startPoints, endPoints, progress) {
+            return startPoints.map((start, i) => {
+                const end = endPoints[i];
+                return [
+                    start[0] + (end[0] - start[0]) * progress,
+                    start[1] + (end[1] - start[1]) * progress,
+                    start[2] + (end[2] - start[2]) * progress
+                ];
+            });
+        }
+        
+        function clearScene() {
+            if (currentPoints) {
+                scene.remove(currentPoints);
+                currentPoints.geometry.dispose();
+                currentPoints.material.dispose();
+                currentPoints = null;
+            }
+            
+            ghostPoints.forEach(points => {
+                scene.remove(points);
+                points.geometry.dispose();
+                points.material.dispose();
+            });
+            ghostPoints = [];
+            
+            trajectoryLines.forEach(line => {
+                scene.remove(line);
+                line.geometry.dispose();
+                line.material.dispose();
+            });
+            trajectoryLines = [];
+        }
+        
+        function updateVisualization() {
+            clearScene();
+            
+            if (!flowData) return;
+            
+            const layers = flowData.layers;
+            const currentLayerData = layers[currentLayer];
+            
+            const currentColor = new THREE.Color(0x00d4ff);
+            currentPoints = createPointCloud(currentLayerData.points, currentColor, pointSize, 1.0);
+            scene.add(currentPoints);
+            
+            if (showOtherLayers) {
+                layers.forEach((layer, index) => {
+                    if (index !== currentLayer) {
+                        const ghostColor = new THREE.Color(0xffffff);
+                        const ghostOpacity = 0.15;
+                        const ghostPointCloud = createPointCloud(
+                            layer.points, 
+                            ghostColor, 
+                            pointSize * 0.8, 
+                            ghostOpacity
+                        );
+                        scene.add(ghostPointCloud);
+                        ghostPoints.push(ghostPointCloud);
+                    }
+                });
+            }
+            
+            if (showTrajectories) {
+                const trajectories = flowData.trajectories;
+                const numTrajectories = Math.min(trajectories.length, 100);
+                
+                for (let i = 0; i < numTrajectories; i++) {
+                    const trajectory = trajectories[i];
+                    let displayTrajectory = trajectory;
+                    
+                    if (animateTrajectories && isPlaying) {
+                        const startLayer = Math.floor(animationProgress * (layers.length - 1));
+                        const endLayer = Math.min(startLayer + 1, layers.length - 1);
+                        const localProgress = (animationProgress * (layers.length - 1)) - startLayer;
+                        
+                        if (startLayer < layers.length - 1) {
+                            const partialTrajectory = trajectory.slice(0, startLayer + 1);
+                            const interpolatedPoint = createInterpolatedPoints(
+                                [trajectory[startLayer]],
+                                [trajectory[endLayer]],
+                                localProgress
+                            )[0];
+                            displayTrajectory = [...partialTrajectory, interpolatedPoint];
+                        }
+                    }
+                    
+                    const hue = (i / numTrajectories) * 0.8;
+                    const lineColor = new THREE.Color();
+                    lineColor.setHSL(hue, 0.8, 0.5);
+                    
+                    const line = createTrajectoryLine(displayTrajectory, lineColor, lineOpacity);
+                    scene.add(line);
+                    trajectoryLines.push(line);
+                }
+            }
+            
+            updateLayerInfo();
+        }
+        
+        function updateLayerInfo() {
+            const layersContainer = document.getElementById('layers-container');
+            layersContainer.innerHTML = '';
+            
+            flowData.layers.forEach((layer, index) => {
+                const btn = document.createElement('button');
+                btn.className = `layer-btn ${index === currentLayer ? 'active' : ''}`;
+                btn.innerHTML = `
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span>Layer ${layer.layer_index}</span>
+                        <span style="font-size: 11px; color: #999;">${layer.transform_type}</span>
+                    </div>
+                    <div style="font-size: 11px; color: #888; margin-top: 4px;">${layer.layer_name}</div>
+                `;
+                btn.onclick = () => {
+                    currentLayer = index;
+                    document.getElementById('layer-slider').value = index;
+                    updateVisualization();
+                    updateLayerDisplay();
+                };
+                layersContainer.appendChild(btn);
+            });
+        }
+        
+        function updateLayerDisplay() {
+            const layerData = flowData.layers[currentLayer];
+            document.getElementById('layer-display').textContent = 
+                `Layer ${currentLayer}: ${layerData.layer_name}`;
+        }
+        
+        function playAnimation() {
+            if (isPlaying) return;
+            
+            isPlaying = true;
+            animationStartTime = performance.now();
+            runAnimation();
+        }
+        
+        function runAnimation() {
+            if (!isPlaying) return;
+            
+            const currentTime = performance.now();
+            const elapsed = currentTime - animationStartTime;
+            const progress = (elapsed / animationSpeed) % 2;
+            
+            if (progress <= 1) {
+                animationProgress = progress;
+                const layerProgress = progress * (flowData.layers.length - 1);
+                const newLayer = Math.floor(layerProgress);
+                
+                if (newLayer !== currentLayer && newLayer < flowData.layers.length) {
+                    currentLayer = newLayer;
+                    document.getElementById('layer-slider').value = newLayer;
+                    updateVisualization();
+                    updateLayerDisplay();
+                }
+            } else {
+                animationProgress = 2 - progress;
+                const layerProgress = animationProgress * (flowData.layers.length - 1);
+                const newLayer = Math.floor(layerProgress);
+                
+                if (newLayer !== currentLayer && newLayer < flowData.layers.length) {
+                    currentLayer = newLayer;
+                    document.getElementById('layer-slider').value = newLayer;
+                    updateVisualization();
+                    updateLayerDisplay();
+                }
+            }
+            
+            if (animateTrajectories && showTrajectories) {
+                updateVisualization();
+            }
+            
+            animationId = requestAnimationFrame(runAnimation);
+        }
+        
+        function pauseAnimation() {
+            isPlaying = false;
+            if (animationId) {
+                cancelAnimationFrame(animationId);
+                animationId = null;
+            }
+        }
+        
+        function resetAnimation() {
+            pauseAnimation();
+            currentLayer = 0;
+            animationProgress = 0;
+            document.getElementById('layer-slider').value = 0;
+            updateVisualization();
+            updateLayerDisplay();
+        }
+        
+        function loadData() {
+            return new Promise((resolve, reject) => {
+                fetch('flow_data.json')
+                    .then(response => response.json())
+                    .then(data => {
+                        flowData = data;
+                        
+                        const layerSlider = document.getElementById('layer-slider');
+                        layerSlider.max = data.layers.length - 1;
+                        
+                        document.getElementById('loading').style.display = 'none';
+                        document.getElementById('status').style.display = 'block';
+                        document.getElementById('legend').style.display = 'block';
+                        
+                        updateVisualization();
+                        updateLayerDisplay();
+                        
+                        resolve(data);
+                    })
+                    .catch(error => {
+                        console.error('Error loading data:', error);
+                        document.getElementById('loading').innerHTML = 
+                            '<div style="color: #ff6b6b;">Error loading data. Using demo data.</div>';
+                        
+                        createDemoData();
+                        resolve(flowData);
+                    });
+            });
+        }
+        
+        function createDemoData() {
+            const numLayers = 7;
+            const numPoints = 200;
+            
+            flowData = {
+                num_layers: numLayers,
+                num_points: numPoints,
+                base_distribution: "MultivariateNormal (mean=0, cov=I)",
+                layers: [],
+                trajectories: []
+            };
+            
+            for (let i = 0; i < numPoints; i++) {
+                flowData.trajectories.push([]);
+            }
+            
+            const transformNames = [
+                "Base Distribution",
+                "Layer_1: Affine Transform 1",
+                "Layer_2: Rotation Transform",
+                "Layer_3: Sigmoid Transform",
+                "Layer_4: Shear Transform",
+                "Layer_5: Tanh Transform",
+                "Layer_6: Scaling Transform"
+            ];
+            
+            const transformTypes = [
+                "MultivariateNormal",
+                "AffineTransform",
+                "RotationTransform",
+                "SigmoidTransform",
+                "ShearTransform",
+                "TanhTransform",
+                "ScalingTransform"
+            ];
+            
+            for (let layerIdx = 0; layerIdx < numLayers; layerIdx++) {
+                const points = [];
+                
+                for (let i = 0; i < numPoints; i++) {
+                    let x = 0, y = 0, z = 0;
+                    
+                    if (layerIdx === 0) {
+                        x = randn() * 2;
+                        y = randn() * 2;
+                        z = randn() * 2;
+                    } else {
+                        const prevPoint = flowData.trajectories[i][layerIdx - 1];
+                        
+                        switch(layerIdx) {
+                            case 1:
+                                x = prevPoint[0] * 1.2 + 0.5;
+                                y = prevPoint[1] * 0.9 - 0.3;
+                                z = prevPoint[2] * 1.1 + 0.2;
+                                break;
+                            case 2:
+                                const angle = 0.5;
+                                x = prevPoint[0] * Math.cos(angle) - prevPoint[1] * Math.sin(angle);
+                                y = prevPoint[0] * Math.sin(angle) + prevPoint[1] * Math.cos(angle);
+                                z = prevPoint[2];
+                                break;
+                            case 3:
+                                x = 4.0 / (1.0 + Math.exp(-prevPoint[0])) - 2.0;
+                                y = 4.0 / (1.0 + Math.exp(-prevPoint[1])) - 2.0;
+                                z = 4.0 / (1.0 + Math.exp(-prevPoint[2])) - 2.0;
+                                break;
+                            case 4:
+                                x = prevPoint[0] + 0.4 * prevPoint[1];
+                                y = prevPoint[1];
+                                z = prevPoint[2] + 0.12 * prevPoint[0];
+                                break;
+                            case 5:
+                                x = 3.0 * Math.tanh(prevPoint[0] / 2.0);
+                                y = 3.0 * Math.tanh(prevPoint[1] / 2.0);
+                                z = 3.0 * Math.tanh(prevPoint[2] / 2.0);
+                                break;
+                            case 6:
+                                x = prevPoint[0] * 0.8;
+                                y = prevPoint[1] * 1.3;
+                                z = prevPoint[2] * 0.9;
+                                break;
+                        }
+                    }
+                    
+                    points.push([x, y, z]);
+                    flowData.trajectories[i].push([x, y, z]);
+                }
+                
+                flowData.layers.push({
+                    layer_index: layerIdx,
+                    layer_name: transformNames[layerIdx],
+                    transform_type: transformTypes[layerIdx],
+                    points: points
+                });
+            }
+            
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('status').style.display = 'block';
+            document.getElementById('legend').style.display = 'block';
+            
+            const layerSlider = document.getElementById('layer-slider');
+            layerSlider.max = flowData.layers.length - 1;
+            
+            updateVisualization();
+            updateLayerDisplay();
+        }
+        
+        function randn() {
+            const u1 = Math.random();
+            const u2 = Math.random();
+            return Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
+        }
+        
+        function setupUIControls() {
+            document.getElementById('play-btn').addEventListener('click', playAnimation);
+            document.getElementById('pause-btn').addEventListener('click', pauseAnimation);
+            document.getElementById('reset-btn').addEventListener('click', resetAnimation);
+            
+            document.getElementById('speed-slider').addEventListener('input', (e) => {
+                animationSpeed = parseInt(e.target.value);
+                document.getElementById('speed-display').textContent = `${animationSpeed} ms`;
+            });
+            
+            document.getElementById('layer-slider').addEventListener('input', (e) => {
+                if (!isPlaying) {
+                    currentLayer = parseInt(e.target.value);
+                    updateVisualization();
+                    updateLayerDisplay();
+                }
+            });
+            
+            document.getElementById('show-trajectories').addEventListener('change', (e) => {
+                showTrajectories = e.target.checked;
+                updateVisualization();
+            });
+            
+            document.getElementById('show-other-layers').addEventListener('change', (e) => {
+                showOtherLayers = e.target.checked;
+                updateVisualization();
+            });
+            
+            document.getElementById('animate-trajectories').addEventListener('change', (e) => {
+                animateTrajectories = e.target.checked;
+                updateVisualization();
+            });
+            
+            document.getElementById('point-size').addEventListener('input', (e) => {
+                pointSize = parseFloat(e.target.value);
+                updateVisualization();
+            });
+            
+            document.getElementById('line-opacity').addEventListener('input', (e) => {
+                lineOpacity = parseInt(e.target.value) / 100.0;
+                updateVisualization();
+            });
+        }
+        
+        function animate() {
+            requestAnimationFrame(animate);
+            updateCamera();
+            renderer.render(scene, camera);
+        }
+        
+        window.addEventListener('DOMContentLoaded', () => {
+            initThreeJS();
+            setupUIControls();
+            loadData();
+        });
+    </script>
+</body>
+</html>
