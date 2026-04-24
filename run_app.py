@@ -77,8 +77,9 @@ class BayesianNN:
         
         sigma = pyro.sample("sigma", dist.LogNormal(0.0, 1.0))
         
+        mean = mean.squeeze(-1)
         with pyro.plate("data", x_data.shape[0]):
-            pyro.sample("obs", dist.Normal(mean.squeeze(-1), sigma).to_event(1), 
+            pyro.sample("obs", dist.Normal(mean, sigma), 
                         obs=y_data.squeeze(-1) if y_data is not None else None)
     
     def guide(self, x_data, y_data=None):
