@@ -1,0 +1,1170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pyro Probabilistic Graph Visualizer</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/d3-dag@1.1.0/dist/d3-dag.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .header {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 1rem 2rem;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .header h1 {
+            color: #333;
+            font-size: 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .header h1::before {
+            content: "🔥";
+            font-size: 1.8rem;
+        }
+
+        .controls {
+            display: flex;
+            gap: 1rem;
+            align-items: center;
+        }
+
+        .btn {
+            padding: 0.6rem 1.2rem;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            font-weight: 500;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-secondary {
+            background: #f0f0f0;
+            color: #333;
+        }
+
+        .btn-secondary:hover {
+            background: #e0e0e0;
+        }
+
+        .main-container {
+            display: flex;
+            flex: 1;
+            padding: 1rem;
+            gap: 1rem;
+        }
+
+        .graph-container {
+            flex: 1;
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .graph-header {
+            padding: 1rem 1.5rem;
+            border-bottom: 1px solid #eee;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .graph-title {
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: #333;
+        }
+
+        .legend {
+            display: flex;
+            gap: 1.5rem;
+            font-size: 0.85rem;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .legend-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+        }
+
+        .legend-dot.sample { background: #4CAF50; }
+        .legend-dot.observed { background: #FF5722; }
+        .legend-dot.param { background: #2196F3; }
+
+        #graph-svg {
+            width: 100%;
+            height: calc(100% - 60px);
+        }
+
+        .node {
+            cursor: pointer;
+        }
+
+        .node rect {
+            rx: 8px;
+            ry: 8px;
+            stroke-width: 2px;
+            transition: all 0.2s ease;
+        }
+
+        .node.sample rect { fill: #E8F5E9; stroke: #4CAF50; }
+        .node.observed rect { fill: #FFF3E0; stroke: #FF5722; }
+        .node.param rect { fill: #E3F2FD; stroke: #2196F3; }
+
+        .node:hover rect {
+            filter: brightness(0.95);
+            stroke-width: 3px;
+        }
+
+        .node.selected rect {
+            stroke-width: 3px;
+            filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.2));
+        }
+
+        .node text {
+            font-size: 12px;
+            font-weight: 500;
+            pointer-events: none;
+        }
+
+        .node .node-name {
+            fill: #333;
+            font-size: 13px;
+        }
+
+        .node .node-type {
+            fill: #666;
+            font-size: 10px;
+        }
+
+        .node .node-dist {
+            fill: #888;
+            font-size: 9px;
+        }
+
+        .edge-path {
+            fill: none;
+            stroke: #999;
+            stroke-width: 1.5px;
+            marker-end: url(#arrowhead);
+            transition: stroke 0.2s ease;
+        }
+
+        .edge-path.highlighted {
+            stroke: #667eea;
+            stroke-width: 2px;
+        }
+
+        .arrowhead {
+            fill: #999;
+        }
+
+        .arrowhead.highlighted {
+            fill: #667eea;
+        }
+
+        .details-panel {
+            width: 380px;
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+            padding: 1.5rem;
+            overflow-y: auto;
+            max-height: calc(100vh - 120px);
+        }
+
+        .details-panel h3 {
+            color: #333;
+            margin-bottom: 1rem;
+            font-size: 1.1rem;
+            border-bottom: 2px solid #667eea;
+            padding-bottom: 0.5rem;
+        }
+
+        .details-panel .empty-state {
+            text-align: center;
+            color: #999;
+            padding: 2rem 1rem;
+        }
+
+        .details-panel .empty-state .icon {
+            font-size: 3rem;
+            margin-bottom: 1rem;
+        }
+
+        .detail-section {
+            margin-bottom: 1.5rem;
+        }
+
+        .detail-section h4 {
+            color: #555;
+            font-size: 0.9rem;
+            margin-bottom: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .detail-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.5rem 0;
+            border-bottom: 1px solid #f0f0f0;
+        }
+
+        .detail-item:last-child {
+            border-bottom: none;
+        }
+
+        .detail-label {
+            color: #666;
+            font-size: 0.9rem;
+        }
+
+        .detail-value {
+            color: #333;
+            font-weight: 500;
+            font-size: 0.9rem;
+        }
+
+        .detail-value.badge {
+            padding: 0.25rem 0.75rem;
+            border-radius: 20px;
+            font-size: 0.8rem;
+        }
+
+        .badge-observed {
+            background: #FFE0B2;
+            color: #E65100;
+        }
+
+        .badge-sample {
+            background: #C8E6C9;
+            color: #2E7D32;
+        }
+
+        .badge-param {
+            background: #BBDEFB;
+            color: #1565C0;
+        }
+
+        .shape-info {
+            background: #f8f9fa;
+            border-radius: 8px;
+            padding: 0.75rem;
+            margin-top: 0.5rem;
+        }
+
+        .shape-info .shape-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 0.3rem 0;
+            font-size: 0.85rem;
+        }
+
+        .shape-info .shape-label {
+            color: #888;
+        }
+
+        .shape-info .shape-value {
+            color: #333;
+            font-family: 'Courier New', monospace;
+            font-weight: 500;
+        }
+
+        .plate-info {
+            background: #FFF8E1;
+            border-radius: 8px;
+            padding: 0.75rem;
+            margin-top: 0.5rem;
+        }
+
+        .plate-info .plate-item {
+            padding: 0.3rem 0;
+            font-size: 0.85rem;
+            border-bottom: 1px solid #FFECB3;
+        }
+
+        .plate-info .plate-item:last-child {
+            border-bottom: none;
+        }
+
+        .connections {
+            background: #f8f9fa;
+            border-radius: 8px;
+            padding: 0.75rem;
+            margin-top: 0.5rem;
+        }
+
+        .connections .connection-list {
+            font-size: 0.85rem;
+            color: #666;
+        }
+
+        .connections .connection-item {
+            padding: 0.25rem 0;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .connections .arrow {
+            color: #667eea;
+            font-weight: bold;
+        }
+
+        .tooltip {
+            position: absolute;
+            background: rgba(0, 0, 0, 0.85);
+            color: white;
+            padding: 0.75rem 1rem;
+            border-radius: 6px;
+            font-size: 0.85rem;
+            pointer-events: none;
+            z-index: 1000;
+            max-width: 300px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+        }
+
+        .tooltip::after {
+            content: '';
+            position: absolute;
+            top: 100%;
+            left: 50%;
+            margin-left: -5px;
+            border-width: 5px;
+            border-style: solid;
+            border-color: rgba(0, 0, 0, 0.85) transparent transparent transparent;
+        }
+
+        .tooltip h4 {
+            margin-bottom: 0.5rem;
+            font-size: 0.95rem;
+        }
+
+        .tooltip p {
+            margin: 0.25rem 0;
+            opacity: 0.9;
+        }
+
+        .loading {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            color: #999;
+        }
+
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 1rem;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .error-message {
+            background: #FFEBEE;
+            border: 1px solid #FFCDD2;
+            border-radius: 8px;
+            padding: 1rem;
+            margin: 1rem;
+            color: #C62828;
+        }
+
+        .error-message h4 {
+            margin-bottom: 0.5rem;
+        }
+
+        .model-info {
+            background: #E8F5E9;
+            border-radius: 8px;
+            padding: 1rem;
+            margin-bottom: 1rem;
+        }
+
+        .model-info h4 {
+            color: #2E7D32;
+            margin-bottom: 0.5rem;
+        }
+
+        .model-info p {
+            color: #388E3C;
+            font-size: 0.9rem;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.75rem;
+            margin-bottom: 1rem;
+        }
+
+        .stat-card {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 0.75rem;
+            border-radius: 8px;
+            text-align: center;
+        }
+
+        .stat-card .value {
+            font-size: 1.5rem;
+            font-weight: bold;
+        }
+
+        .stat-card .label {
+            font-size: 0.75rem;
+            opacity: 0.9;
+            text-transform: uppercase;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Pyro Probabilistic Graph Visualizer</h1>
+        <div class="controls">
+            <button class="btn btn-secondary" onclick="loadExampleModel()">
+                📋 Load Example
+            </button>
+            <button class="btn btn-primary" onclick="refreshGraph()">
+                🔄 Refresh Graph
+            </button>
+        </div>
+    </div>
+
+    <div class="main-container">
+        <div class="graph-container">
+            <div class="graph-header">
+                <div class="graph-title" id="graph-title">Probabilistic Graph Model</div>
+                <div class="legend">
+                    <div class="legend-item">
+                        <div class="legend-dot sample"></div>
+                        <span>Sample</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-dot observed"></div>
+                        <span>Observed</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-dot param"></div>
+                        <span>Param</span>
+                    </div>
+                </div>
+            </div>
+            <svg id="graph-svg">
+                <defs>
+                    <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+                        <polygon class="arrowhead" points="0 0, 10 3.5, 0 7" />
+                    </marker>
+                    <marker id="arrowhead-highlighted" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+                        <polygon class="arrowhead highlighted" points="0 0, 10 3.5, 0 7" />
+                    </marker>
+                </defs>
+                <g id="graph-group"></g>
+            </svg>
+            <div id="tooltip" class="tooltip" style="display: none;"></div>
+        </div>
+
+        <div class="details-panel">
+            <h3>Node Details</h3>
+            <div id="details-content">
+                <div class="empty-state">
+                    <div class="icon">👆</div>
+                    <p>Click on a node to see its details</p>
+                    <p style="margin-top: 0.5rem; font-size: 0.85rem;">Hover over nodes to see shape info</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentGraphData = null;
+        let selectedNode = null;
+        let svg, g, edgesGroup, nodesGroup;
+
+        document.addEventListener('DOMContentLoaded', () => {
+            initializeGraph();
+            checkHealth();
+            loadGraph();
+        });
+
+        function initializeGraph() {
+            const container = document.getElementById('graph-svg');
+            const width = container.clientWidth;
+            const height = container.clientHeight;
+
+            svg = d3.select('#graph-svg')
+                .attr('width', width)
+                .attr('height', height);
+
+            g = svg.select('#graph-group');
+            
+            const gEnter = g.append('g')
+                .attr('transform', `translate(${width / 2}, ${height / 2})`);
+            
+            edgesGroup = gEnter.append('g').attr('class', 'edges');
+            nodesGroup = gEnter.append('g').attr('class', 'nodes');
+        }
+
+        async function checkHealth() {
+            try {
+                const response = await fetch('/api/health');
+                if (response.ok) {
+                    console.log('Server is healthy');
+                }
+            } catch (error) {
+                console.warn('Server health check failed:', error);
+            }
+        }
+
+        async function loadGraph() {
+            showLoading();
+            
+            try {
+                const response = await fetch('/api/graph', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({}),
+                });
+
+                const data = await response.json();
+                
+                if (data.success) {
+                    currentGraphData = data.graph;
+                    document.getElementById('graph-title').textContent = 
+                        `Model: ${data.model_name || 'Unknown'}`;
+                    renderGraph(currentGraphData);
+                    updateStats(currentGraphData);
+                } else {
+                    showDemoData();
+                }
+            } catch (error) {
+                console.warn('Failed to load graph from server:', error);
+                showDemoData();
+            }
+        }
+
+        function showDemoData() {
+            const demoData = {
+                nodes: [
+                    {
+                        name: 'z',
+                        type: 'sample',
+                        distribution: 'Normal',
+                        is_observed: false,
+                        batch_shape: [],
+                        event_shape: [],
+                        value_shape: [],
+                        plates: [],
+                        predecessors: [],
+                        successors: ['x', 'y'],
+                        distribution_details: {
+                            loc: { type: 'scalar', value: '0' },
+                            scale: { type: 'scalar', value: '1' }
+                        }
+                    },
+                    {
+                        name: 'x',
+                        type: 'sample',
+                        distribution: 'Normal',
+                        is_observed: false,
+                        batch_shape: [],
+                        event_shape: [],
+                        value_shape: [],
+                        plates: [],
+                        predecessors: ['z'],
+                        successors: [],
+                        distribution_details: {
+                            loc: { type: 'tensor', shape: [], dtype: 'float32' },
+                            scale: { type: 'scalar', value: '1' }
+                        }
+                    },
+                    {
+                        name: 'y',
+                        type: 'sample',
+                        distribution: 'Bernoulli',
+                        is_observed: true,
+                        batch_shape: [],
+                        event_shape: [],
+                        value_shape: [],
+                        plates: [],
+                        predecessors: ['z'],
+                        successors: [],
+                        distribution_details: {
+                            probs: { type: 'tensor', shape: [], dtype: 'float32' }
+                        }
+                    },
+                    {
+                        name: 'theta',
+                        type: 'param',
+                        value_shape: [10, 5],
+                        predecessors: [],
+                        successors: ['x']
+                    }
+                ],
+                edges: [
+                    { source: 'z', target: 'x' },
+                    { source: 'z', target: 'y' },
+                    { source: 'theta', target: 'x' }
+                ]
+            };
+
+            currentGraphData = demoData;
+            document.getElementById('graph-title').textContent = 'Demo Model (No server connection)';
+            renderGraph(currentGraphData);
+            updateStats(currentGraphData);
+        }
+
+        function renderGraph(graphData) {
+            g.selectAll('*').remove();
+            
+            if (!graphData || !graphData.nodes || graphData.nodes.length === 0) {
+                showEmptyState();
+                return;
+            }
+
+            const container = document.getElementById('graph-svg');
+            const width = container.clientWidth;
+            const height = container.clientHeight;
+
+            const nodeMap = new Map();
+            graphData.nodes.forEach((node, i) => {
+                nodeMap.set(node.name, { ...node, id: i });
+            });
+
+            const links = graphData.edges.map(edge => ({
+                source: nodeMap.get(edge.source),
+                target: nodeMap.get(edge.target)
+            }));
+
+            const dagData = {
+                nodes: graphData.nodes.map(n => ({ id: n.name, data: n })),
+                links: links.map(l => ({
+                    source: l.source.name,
+                    target: l.target.name
+                }))
+            };
+
+            try {
+                const dag = d3Dag.graphStratify()(dagData.nodes, dagData.links);
+                
+                const layout = d3Dag.sugiyama()
+                    .size([width - 100, height - 100]);
+                
+                const { width: layoutWidth, height: layoutHeight } = layout(dag);
+
+                const scaleX = (width - 100) / layoutWidth;
+                const scaleY = (height - 100) / layoutHeight;
+                const scale = Math.min(scaleX, scaleY, 1);
+
+                g = svg.select('#graph-group')
+                    .attr('transform', `translate(${(width - layoutWidth * scale) / 2 + 50}, ${(height - layoutHeight * scale) / 2 + 50}) scale(${scale})`);
+
+                edgesGroup = g.append('g').attr('class', 'edges');
+                nodesGroup = g.append('g').attr('class', 'nodes');
+
+                const line = d3.line()
+                    .curve(d3.curveMonotoneY)
+                    .x(d => d.x)
+                    .y(d => d.y);
+
+                const edgePaths = edgesGroup.selectAll('path')
+                    .data(dag.links())
+                    .enter()
+                    .append('path')
+                    .attr('class', 'edge-path')
+                    .attr('d', ({ source, target, points }) => {
+                        return line([{ x: source.x, y: source.y }, ...points, { x: target.x, y: target.y }]);
+                    });
+
+                const nodes = nodesGroup.selectAll('g')
+                    .data(dag.descendants())
+                    .enter()
+                    .append('g')
+                    .attr('class', d => `node ${getNodeClass(d.data)}`)
+                    .attr('transform', d => `translate(${d.x}, ${d.y})`)
+                    .on('click', (event, d) => selectNode(d.data))
+                    .on('mouseover', (event, d) => showTooltip(event, d.data))
+                    .on('mouseout', hideTooltip)
+                    .on('mousemove', moveTooltip);
+
+                const nodeWidth = 120;
+                const nodeHeight = 60;
+
+                nodes.append('rect')
+                    .attr('x', -nodeWidth / 2)
+                    .attr('y', -nodeHeight / 2)
+                    .attr('width', nodeWidth)
+                    .attr('height', nodeHeight);
+
+                nodes.append('text')
+                    .attr('class', 'node-name')
+                    .attr('text-anchor', 'middle')
+                    .attr('dy', '-8')
+                    .text(d => d.data.name);
+
+                nodes.append('text')
+                    .attr('class', 'node-type')
+                    .attr('text-anchor', 'middle')
+                    .attr('dy', '8')
+                    .text(d => {
+                        if (d.data.type === 'sample') {
+                            return d.data.distribution || 'Sample';
+                        }
+                        return d.data.type;
+                    });
+
+                nodes.append('text')
+                    .attr('class', 'node-dist')
+                    .attr('text-anchor', 'middle')
+                    .attr('dy', '22')
+                    .text(d => {
+                        if (d.data.is_observed) return '[observed]';
+                        return '';
+                    });
+
+            } catch (error) {
+                console.error('Error rendering DAG:', error);
+                renderFallbackGraph(graphData, width, height);
+            }
+        }
+
+        function renderFallbackGraph(graphData, width, height) {
+            const simulation = d3.forceSimulation(graphData.nodes)
+                .force('link', d3.forceLink(graphData.edges)
+                    .id(d => d.name)
+                    .distance(120))
+                .force('charge', d3.forceManyBody().strength(-300))
+                .force('center', d3.forceCenter(width / 2, height / 2))
+                .force('collision', d3.forceCollide().radius(70));
+
+            g = svg.select('#graph-group')
+                .attr('transform', 'translate(0, 0)');
+
+            edgesGroup = g.append('g').attr('class', 'edges');
+            nodesGroup = g.append('g').attr('class', 'nodes');
+
+            const edgePaths = edgesGroup.selectAll('line')
+                .data(graphData.edges)
+                .enter()
+                .append('line')
+                .attr('class', 'edge-path')
+                .attr('marker-end', 'url(#arrowhead)');
+
+            const nodes = nodesGroup.selectAll('g')
+                .data(graphData.nodes)
+                .enter()
+                .append('g')
+                .attr('class', d => `node ${getNodeClass(d)}`)
+                .on('click', (event, d) => selectNode(d))
+                .on('mouseover', (event, d) => showTooltip(event, d))
+                .on('mouseout', hideTooltip)
+                .on('mousemove', moveTooltip);
+
+            const nodeWidth = 120;
+            const nodeHeight = 60;
+
+            nodes.append('rect')
+                .attr('x', -nodeWidth / 2)
+                .attr('y', -nodeHeight / 2)
+                .attr('width', nodeWidth)
+                .attr('height', nodeHeight);
+
+            nodes.append('text')
+                .attr('class', 'node-name')
+                .attr('text-anchor', 'middle')
+                .attr('dy', '-8')
+                .text(d => d.name);
+
+            nodes.append('text')
+                .attr('class', 'node-type')
+                .attr('text-anchor', 'middle')
+                .attr('dy', '8')
+                .text(d => {
+                    if (d.type === 'sample') {
+                        return d.distribution || 'Sample';
+                    }
+                    return d.type;
+                });
+
+            nodes.append('text')
+                .attr('class', 'node-dist')
+                .attr('text-anchor', 'middle')
+                .attr('dy', '22')
+                .text(d => {
+                    if (d.is_observed) return '[observed]';
+                    return '';
+                });
+
+            simulation.on('tick', () => {
+                edgePaths
+                    .attr('x1', d => d.source.x)
+                    .attr('y1', d => d.source.y)
+                    .attr('x2', d => d.target.x)
+                    .attr('y2', d => d.target.y);
+
+                nodes.attr('transform', d => `translate(${d.x}, ${d.y})`);
+            });
+        }
+
+        function getNodeClass(node) {
+            if (node.is_observed) return 'observed';
+            if (node.type === 'param') return 'param';
+            return 'sample';
+        }
+
+        function selectNode(nodeData) {
+            if (selectedNode) {
+                d3.select('.node.selected').classed('selected', false);
+            }
+
+            selectedNode = nodeData.name;
+            d3.selectAll('.node')
+                .filter(d => (d.data ? d.data.name : d.name) === nodeData.name)
+                .classed('selected', true);
+
+            highlightConnections(nodeData);
+            showNodeDetails(nodeData);
+        }
+
+        function highlightConnections(nodeData) {
+            const connectedNodes = new Set([nodeData.name]);
+            nodeData.predecessors?.forEach(p => connectedNodes.add(p));
+            nodeData.successors?.forEach(s => connectedNodes.add(s));
+
+            d3.selectAll('.edge-path')
+                .classed('highlighted', d => {
+                    const source = d.source?.name || d.source;
+                    const target = d.target?.name || d.target;
+                    return (source === nodeData.name || target === nodeData.name);
+                });
+
+            d3.selectAll('.node')
+                .classed('dimmed', d => {
+                    const name = d.data ? d.data.name : d.name;
+                    return !connectedNodes.has(name);
+                });
+        }
+
+        function showNodeDetails(nodeData) {
+            const detailsContent = document.getElementById('details-content');
+            
+            let html = `<div class="model-info">
+                <h4>📊 ${nodeData.name}</h4>
+                <p>Type: ${nodeData.type}</p>
+            </div>`;
+
+            if (nodeData.type === 'sample') {
+                html += `
+                    <div class="detail-section">
+                        <h4>Basic Info</h4>
+                        <div class="detail-item">
+                            <span class="detail-label">Distribution</span>
+                            <span class="detail-value">${nodeData.distribution || 'Unknown'}</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Observed</span>
+                            <span class="detail-value badge ${nodeData.is_observed ? 'badge-observed' : 'badge-sample'}">
+                                ${nodeData.is_observed ? 'Yes' : 'No'}
+                            </span>
+                        </div>
+                    </div>
+                `;
+
+                html += `
+                    <div class="detail-section">
+                        <h4>Shape Information</h4>
+                        <div class="shape-info">
+                            <div class="shape-row">
+                                <span class="shape-label">Batch Shape:</span>
+                                <span class="shape-value">(${nodeData.batch_shape?.join(', ') || ''})</span>
+                            </div>
+                            <div class="shape-row">
+                                <span class="shape-label">Event Shape:</span>
+                                <span class="shape-value">(${nodeData.event_shape?.join(', ') || ''})</span>
+                            </div>
+                            <div class="shape-row">
+                                <span class="shape-label">Value Shape:</span>
+                                <span class="shape-value">(${nodeData.value_shape?.join(', ') || ''})</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            } else if (nodeData.type === 'param') {
+                html += `
+                    <div class="detail-section">
+                        <h4>Basic Info</h4>
+                        <div class="detail-item">
+                            <span class="detail-label">Type</span>
+                            <span class="detail-value badge badge-param">Parameter</span>
+                        </div>
+                        <div class="shape-info">
+                            <div class="shape-row">
+                                <span class="shape-label">Value Shape:</span>
+                                <span class="shape-value">(${nodeData.value_shape?.join(', ') || ''})</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }
+
+            if (nodeData.plates && nodeData.plates.length > 0) {
+                html += `
+                    <div class="detail-section">
+                        <h4>Plate Context</h4>
+                        <div class="plate-info">
+                            ${nodeData.plates.map(plate => `
+                                <div class="plate-item">
+                                    <strong>${plate.name}</strong>: size=${plate.size}, dim=${plate.dim}
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+            }
+
+            const hasPredecessors = nodeData.predecessors && nodeData.predecessors.length > 0;
+            const hasSuccessors = nodeData.successors && nodeData.successors.length > 0;
+            
+            if (hasPredecessors || hasSuccessors) {
+                html += `
+                    <div class="detail-section">
+                        <h4>Dependencies</h4>
+                        <div class="connections">
+                            <div class="connection-list">
+                                ${hasPredecessors ? `
+                                    <div class="connection-item">
+                                        <span>Depends on:</span>
+                                        <span>${nodeData.predecessors.join(', ')}</span>
+                                    </div>
+                                ` : ''}
+                                ${hasSuccessors ? `
+                                    <div class="connection-item">
+                                        <span>Used by:</span>
+                                        <span>${nodeData.successors.join(', ')}</span>
+                                    </div>
+                                ` : ''}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }
+
+            if (nodeData.distribution_details) {
+                html += `
+                    <div class="detail-section">
+                        <h4>Distribution Parameters</h4>
+                        <div class="shape-info">
+                            ${Object.entries(nodeData.distribution_details).map(([key, value]) => `
+                                <div class="shape-row">
+                                    <span class="shape-label">${key}:</span>
+                                    <span class="shape-value">
+                                        ${value.type === 'tensor' ? 
+                                            `Tensor (${value.shape?.join(', ') || 'scalar'})` : 
+                                            value.value}
+                                    </span>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+            }
+
+            detailsContent.innerHTML = html;
+        }
+
+        function showTooltip(event, nodeData) {
+            const tooltip = document.getElementById('tooltip');
+            let content = `<h4>${nodeData.name}</h4>`;
+            
+            if (nodeData.type === 'sample') {
+                content += `<p><strong>Distribution:</strong> ${nodeData.distribution || 'Unknown'}</p>`;
+                content += `<p><strong>Observed:</strong> ${nodeData.is_observed ? 'Yes' : 'No'}</p>`;
+                
+                const batchShape = nodeData.batch_shape?.length > 0 ? 
+                    `(${nodeData.batch_shape.join(', ')})` : '()';
+                const eventShape = nodeData.event_shape?.length > 0 ? 
+                    `(${nodeData.event_shape.join(', ')})` : '()';
+                
+                content += `<p><strong>Batch Shape:</strong> ${batchShape}</p>`;
+                content += `<p><strong>Event Shape:</strong> ${eventShape}</p>`;
+            } else if (nodeData.type === 'param') {
+                const valueShape = nodeData.value_shape?.length > 0 ? 
+                    `(${nodeData.value_shape.join(', ')})` : '()';
+                content += `<p><strong>Type:</strong> Parameter</p>`;
+                content += `<p><strong>Shape:</strong> ${valueShape}</p>`;
+            }
+
+            tooltip.innerHTML = content;
+            tooltip.style.display = 'block';
+            moveTooltip(event);
+        }
+
+        function hideTooltip() {
+            document.getElementById('tooltip').style.display = 'none';
+        }
+
+        function moveTooltip(event) {
+            const tooltip = document.getElementById('tooltip');
+            const x = event.pageX + 10;
+            const y = event.pageY - 10;
+            
+            tooltip.style.left = x + 'px';
+            tooltip.style.top = y + 'px';
+            
+            const rect = tooltip.getBoundingClientRect();
+            if (rect.right > window.innerWidth) {
+                tooltip.style.left = (event.pageX - rect.width - 10) + 'px';
+            }
+            if (rect.top < 0) {
+                tooltip.style.top = (event.pageY + 10) + 'px';
+            }
+        }
+
+        function showLoading() {
+            const svg = document.getElementById('graph-svg');
+            const group = document.getElementById('graph-group');
+            if (group) {
+                group.innerHTML = `
+                    <div class="loading" style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);">
+                        <div class="spinner"></div>
+                        <p>Loading graph...</p>
+                    </div>
+                `;
+            }
+        }
+
+        function showEmptyState() {
+            const group = document.getElementById('graph-group');
+            group.innerHTML = `
+                <div class="loading" style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);">
+                    <p style="font-size: 3rem; margin-bottom: 1rem;">📊</p>
+                    <p>No nodes to display</p>
+                    <p style="margin-top: 0.5rem; font-size: 0.85rem; color: #999;">
+                        Register a model with the server to visualize
+                    </p>
+                </div>
+            `;
+        }
+
+        function updateStats(graphData) {
+            const sampleNodes = graphData.nodes.filter(n => n.type === 'sample' && !n.is_observed);
+            const observedNodes = graphData.nodes.filter(n => n.is_observed);
+            const paramNodes = graphData.nodes.filter(n => n.type === 'param');
+
+            const statsHtml = `
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="value">${graphData.nodes.length}</div>
+                        <div class="label">Total Nodes</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="value">${graphData.edges.length}</div>
+                        <div class="label">Edges</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="value">${sampleNodes.length}</div>
+                        <div class="label">Sample Nodes</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="value">${observedNodes.length}</div>
+                        <div class="label">Observed</div>
+                    </div>
+                </div>
+            `;
+
+            const detailsContent = document.getElementById('details-content');
+            const currentContent = detailsContent.innerHTML;
+            
+            if (currentContent.includes('empty-state')) {
+                detailsContent.innerHTML = statsHtml + `
+                    <div class="empty-state">
+                        <div class="icon">👆</div>
+                        <p>Click on a node to see its details</p>
+                    </div>
+                `;
+            }
+        }
+
+        function refreshGraph() {
+            loadGraph();
+        }
+
+        async function loadExampleModel() {
+            const exampleModel = `
+import pyro
+import pyro.distributions as dist
+import torch
+
+def example_model():
+    z = pyro.sample("z", dist.Normal(0, 1))
+    x = pyro.sample("x", dist.Normal(z, 1))
+    y = pyro.sample("y", dist.Bernoulli(torch.sigmoid(z)), obs=torch.tensor(1.0))
+    theta = pyro.param("theta", torch.ones(10, 5))
+    return y
+`;
+            alert('Example model loaded. If you have a server running with a registered model, click "Refresh Graph" to update.');
+        }
+
+        window.addEventListener('resize', () => {
+            if (currentGraphData) {
+                initializeGraph();
+                renderGraph(currentGraphData);
+            }
+        });
+    </script>
+</body>
+</html>
