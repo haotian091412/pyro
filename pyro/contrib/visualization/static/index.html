@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Pyro Probabilistic Graph Visualizer</title>
     <script src="https://d3js.org/d3.v7.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/d3-dag@1.1.0/dist/d3-dag.min.js"></script>
     <style>
         * {
             margin: 0;
@@ -531,7 +530,9 @@
     <script>
         let currentGraphData = null;
         let selectedNode = null;
-        let svg, g, edgesGroup, nodesGroup;
+        let svg, g, simulation;
+        let nodeWidth = 130;
+        let nodeHeight = 65;
 
         document.addEventListener('DOMContentLoaded', () => {
             initializeGraph();
@@ -549,12 +550,6 @@
                 .attr('height', height);
 
             g = svg.select('#graph-group');
-            
-            const gEnter = g.append('g')
-                .attr('transform', `translate(${width / 2}, ${height / 2})`);
-            
-            edgesGroup = gEnter.append('g').attr('class', 'edges');
-            nodesGroup = gEnter.append('g').attr('class', 'nodes');
         }
 
         async function checkHealth() {
@@ -657,8 +652,7 @@
                 ],
                 edges: [
                     { source: 'z', target: 'x' },
-                    { source: 'z', target: 'y' },
-                    { source: 'theta', target: 'x' }
+                    { source: 'z', target: 'y' }
                 ]
             };
 
@@ -666,6 +660,62 @@
             document.getElementById('graph-title').textContent = 'Demo Model (No server connection)';
             renderGraph(currentGraphData);
             updateStats(currentGraphData);
+        }
+
+        function buildHierarchy(graphData) {
+            const nodeMap = new Map();
+            const inDegree = new Map();
+            const outEdges = new Map();
+
+            graphData.nodes.forEach(node => {
+                nodeMap.set(node.name, node);
+                inDegree.set(node.name, 0);
+                outEdges.set(node.name, []);
+            });
+
+            graphData.edges.forEach(edge => {
+                inDegree.set(edge.target, (inDegree.get(edge.target) || 0) + 1);
+                const edges = outEdges.get(edge.source) || [];
+                edges.push(edge.target);
+                outEdges.set(edge.source, edges);
+            });
+
+            const levels = [];
+            const processed = new Set();
+            const queue = [];
+
+            inDegree.forEach((degree, name) => {
+                if (degree === 0) {
+                    queue.push(name);
+                }
+            });
+
+            while (queue.length > 0) {
+                const levelSize = queue.length;
+                const currentLevel = [];
+                
+                for (let i = 0; i < levelSize; i++) {
+                    const name = queue.shift();
+                    if (processed.has(name)) continue;
+                    
+                    currentLevel.push(name);
+                    processed.add(name);
+
+                    const children = outEdges.get(name) || [];
+                    children.forEach(child => {
+                        inDegree.set(child, inDegree.get(child) - 1);
+                        if (inDegree.get(child) === 0) {
+                            queue.push(child);
+                        }
+                    });
+                }
+
+                if (currentLevel.length > 0) {
+                    levels.push(currentLevel);
+                }
+            }
+
+            return levels;
         }
 
         function renderGraph(graphData) {
@@ -680,142 +730,90 @@
             const width = container.clientWidth;
             const height = container.clientHeight;
 
-            const nodeMap = new Map();
-            graphData.nodes.forEach((node, i) => {
-                nodeMap.set(node.name, { ...node, id: i });
+            const levels = buildHierarchy(graphData);
+            
+            const nodePositions = new Map();
+            const levelCount = levels.length;
+            
+            levels.forEach((level, levelIndex) => {
+                const y = (levelIndex + 1) * (height / (levelCount + 1));
+                const nodeCount = level.length;
+                
+                level.forEach((nodeName, nodeIndex) => {
+                    const x = (nodeIndex + 1) * (width / (nodeCount + 1));
+                    nodePositions.set(nodeName, { x, y, name: nodeName });
+                });
             });
 
-            const links = graphData.edges.map(edge => ({
-                source: nodeMap.get(edge.source),
-                target: nodeMap.get(edge.target)
+            graphData.nodes.forEach(node => {
+                if (!nodePositions.has(node.name)) {
+                    nodePositions.set(node.name, { 
+                        x: width / 2, 
+                        y: height / 2, 
+                        name: node.name 
+                    });
+                }
+            });
+
+            const nodesWithPos = graphData.nodes.map(node => ({
+                ...node,
+                x: nodePositions.get(node.name).x,
+                y: nodePositions.get(node.name).y
             }));
 
-            const dagData = {
-                nodes: graphData.nodes.map(n => ({ id: n.name, data: n })),
-                links: links.map(l => ({
-                    source: l.source.name,
-                    target: l.target.name
-                }))
-            };
+            const validEdges = graphData.edges.filter(edge => 
+                nodePositions.has(edge.source) && nodePositions.has(edge.target)
+            );
+            
+            const links = validEdges.map(edge => ({
+                source: nodePositions.get(edge.source),
+                target: nodePositions.get(edge.target)
+            }));
 
-            try {
-                const dag = d3Dag.graphStratify()(dagData.nodes, dagData.links);
-                
-                const layout = d3Dag.sugiyama()
-                    .size([width - 100, height - 100]);
-                
-                const { width: layoutWidth, height: layoutHeight } = layout(dag);
+            const edgesGroup = g.append('g').attr('class', 'edges');
+            const nodesGroup = g.append('g').attr('class', 'nodes');
 
-                const scaleX = (width - 100) / layoutWidth;
-                const scaleY = (height - 100) / layoutHeight;
-                const scale = Math.min(scaleX, scaleY, 1);
+            const arrowLine = d3.line()
+                .curve(d3.curveMonotoneY);
 
-                g = svg.select('#graph-group')
-                    .attr('transform', `translate(${(width - layoutWidth * scale) / 2 + 50}, ${(height - layoutHeight * scale) / 2 + 50}) scale(${scale})`);
-
-                edgesGroup = g.append('g').attr('class', 'edges');
-                nodesGroup = g.append('g').attr('class', 'nodes');
-
-                const line = d3.line()
-                    .curve(d3.curveMonotoneY)
-                    .x(d => d.x)
-                    .y(d => d.y);
-
-                const edgePaths = edgesGroup.selectAll('path')
-                    .data(dag.links())
-                    .enter()
-                    .append('path')
-                    .attr('class', 'edge-path')
-                    .attr('d', ({ source, target, points }) => {
-                        return line([{ x: source.x, y: source.y }, ...points, { x: target.x, y: target.y }]);
-                    });
-
-                const nodes = nodesGroup.selectAll('g')
-                    .data(dag.descendants())
-                    .enter()
-                    .append('g')
-                    .attr('class', d => `node ${getNodeClass(d.data)}`)
-                    .attr('transform', d => `translate(${d.x}, ${d.y})`)
-                    .on('click', (event, d) => selectNode(d.data))
-                    .on('mouseover', (event, d) => showTooltip(event, d.data))
-                    .on('mouseout', hideTooltip)
-                    .on('mousemove', moveTooltip);
-
-                const nodeWidth = 120;
-                const nodeHeight = 60;
-
-                nodes.append('rect')
-                    .attr('x', -nodeWidth / 2)
-                    .attr('y', -nodeHeight / 2)
-                    .attr('width', nodeWidth)
-                    .attr('height', nodeHeight);
-
-                nodes.append('text')
-                    .attr('class', 'node-name')
-                    .attr('text-anchor', 'middle')
-                    .attr('dy', '-8')
-                    .text(d => d.data.name);
-
-                nodes.append('text')
-                    .attr('class', 'node-type')
-                    .attr('text-anchor', 'middle')
-                    .attr('dy', '8')
-                    .text(d => {
-                        if (d.data.type === 'sample') {
-                            return d.data.distribution || 'Sample';
-                        }
-                        return d.data.type;
-                    });
-
-                nodes.append('text')
-                    .attr('class', 'node-dist')
-                    .attr('text-anchor', 'middle')
-                    .attr('dy', '22')
-                    .text(d => {
-                        if (d.data.is_observed) return '[observed]';
-                        return '';
-                    });
-
-            } catch (error) {
-                console.error('Error rendering DAG:', error);
-                renderFallbackGraph(graphData, width, height);
-            }
-        }
-
-        function renderFallbackGraph(graphData, width, height) {
-            const simulation = d3.forceSimulation(graphData.nodes)
-                .force('link', d3.forceLink(graphData.edges)
-                    .id(d => d.name)
-                    .distance(120))
-                .force('charge', d3.forceManyBody().strength(-300))
-                .force('center', d3.forceCenter(width / 2, height / 2))
-                .force('collision', d3.forceCollide().radius(70));
-
-            g = svg.select('#graph-group')
-                .attr('transform', 'translate(0, 0)');
-
-            edgesGroup = g.append('g').attr('class', 'edges');
-            nodesGroup = g.append('g').attr('class', 'nodes');
-
-            const edgePaths = edgesGroup.selectAll('line')
-                .data(graphData.edges)
+            const edgePaths = edgesGroup.selectAll('path')
+                .data(links)
                 .enter()
-                .append('line')
+                .append('path')
                 .attr('class', 'edge-path')
-                .attr('marker-end', 'url(#arrowhead)');
+                .attr('d', d => {
+                    const dx = d.target.x - d.source.x;
+                    const dy = d.target.y - d.source.y;
+                    const len = Math.sqrt(dx * dx + dy * dy);
+                    
+                    const offsetX = (dx / len) * (nodeWidth / 2);
+                    const offsetY = (dy / len) * (nodeHeight / 2);
+                    
+                    const startX = d.source.x + offsetX;
+                    const startY = d.source.y + offsetY;
+                    const endX = d.target.x - offsetX;
+                    const endY = d.target.y - offsetY;
+                    
+                    const midX = (startX + endX) / 2;
+                    const midY = (startY + endY) / 2;
+                    
+                    return arrowLine([
+                        { x: startX, y: startY },
+                        { x: midX, y: midY },
+                        { x: endX, y: endY }
+                    ]);
+                });
 
             const nodes = nodesGroup.selectAll('g')
-                .data(graphData.nodes)
+                .data(nodesWithPos)
                 .enter()
                 .append('g')
                 .attr('class', d => `node ${getNodeClass(d)}`)
+                .attr('transform', d => `translate(${d.x}, ${d.y})`)
                 .on('click', (event, d) => selectNode(d))
                 .on('mouseover', (event, d) => showTooltip(event, d))
                 .on('mouseout', hideTooltip)
                 .on('mousemove', moveTooltip);
-
-            const nodeWidth = 120;
-            const nodeHeight = 60;
 
             nodes.append('rect')
                 .attr('x', -nodeWidth / 2)
@@ -826,13 +824,13 @@
             nodes.append('text')
                 .attr('class', 'node-name')
                 .attr('text-anchor', 'middle')
-                .attr('dy', '-8')
+                .attr('dy', '-10')
                 .text(d => d.name);
 
             nodes.append('text')
                 .attr('class', 'node-type')
                 .attr('text-anchor', 'middle')
-                .attr('dy', '8')
+                .attr('dy', '5')
                 .text(d => {
                     if (d.type === 'sample') {
                         return d.distribution || 'Sample';
@@ -843,21 +841,49 @@
             nodes.append('text')
                 .attr('class', 'node-dist')
                 .attr('text-anchor', 'middle')
-                .attr('dy', '22')
+                .attr('dy', '18')
                 .text(d => {
                     if (d.is_observed) return '[observed]';
                     return '';
                 });
 
-            simulation.on('tick', () => {
-                edgePaths
-                    .attr('x1', d => d.source.x)
-                    .attr('y1', d => d.source.y)
-                    .attr('x2', d => d.target.x)
-                    .attr('y2', d => d.target.y);
+            simulation = d3.forceSimulation(nodesWithPos)
+                .force('link', d3.forceLink(links)
+                    .id(d => d.name)
+                    .distance(150)
+                    .strength(0.1))
+                .force('charge', d3.forceManyBody().strength(-300))
+                .force('x', d3.forceX(d => d.x).strength(0.3))
+                .force('y', d3.forceY(d => d.y).strength(0.3))
+                .force('collision', d3.forceCollide().radius(80))
+                .alphaDecay(0.05)
+                .on('tick', () => {
+                    edgePaths.attr('d', d => {
+                        const dx = d.target.x - d.source.x;
+                        const dy = d.target.y - d.source.y;
+                        const len = Math.sqrt(dx * dx + dy * dy) || 1;
+                        
+                        const offsetX = (dx / len) * (nodeWidth / 2);
+                        const offsetY = (dy / len) * (nodeHeight / 2);
+                        
+                        const startX = d.source.x + offsetX;
+                        const startY = d.source.y + offsetY;
+                        const endX = d.target.x - offsetX;
+                        const endY = d.target.y - offsetY;
+                        
+                        return arrowLine([
+                            { x: startX, y: startY },
+                            { x: (startX + endX) / 2, y: (startY + endY) / 2 },
+                            { x: endX, y: endY }
+                        ]);
+                    });
 
-                nodes.attr('transform', d => `translate(${d.x}, ${d.y})`);
-            });
+                    nodes.attr('transform', d => `translate(${d.x}, ${d.y})`);
+                });
+
+            setTimeout(() => {
+                simulation.stop();
+            }, 500);
         }
 
         function getNodeClass(node) {
@@ -873,7 +899,7 @@
 
             selectedNode = nodeData.name;
             d3.selectAll('.node')
-                .filter(d => (d.data ? d.data.name : d.name) === nodeData.name)
+                .filter(d => d.name === nodeData.name)
                 .classed('selected', true);
 
             highlightConnections(nodeData);
@@ -893,10 +919,7 @@
                 });
 
             d3.selectAll('.node')
-                .classed('dimmed', d => {
-                    const name = d.data ? d.data.name : d.name;
-                    return !connectedNodes.has(name);
-                });
+                .classed('dimmed', d => !connectedNodes.has(d.name));
         }
 
         function showNodeDetails(nodeData) {
@@ -1075,7 +1098,6 @@
         }
 
         function showLoading() {
-            const svg = document.getElementById('graph-svg');
             const group = document.getElementById('graph-group');
             if (group) {
                 group.innerHTML = `
@@ -1143,20 +1165,8 @@
             loadGraph();
         }
 
-        async function loadExampleModel() {
-            const exampleModel = `
-import pyro
-import pyro.distributions as dist
-import torch
-
-def example_model():
-    z = pyro.sample("z", dist.Normal(0, 1))
-    x = pyro.sample("x", dist.Normal(z, 1))
-    y = pyro.sample("y", dist.Bernoulli(torch.sigmoid(z)), obs=torch.tensor(1.0))
-    theta = pyro.param("theta", torch.ones(10, 5))
-    return y
-`;
-            alert('Example model loaded. If you have a server running with a registered model, click "Refresh Graph" to update.');
+        function loadExampleModel() {
+            alert('Example model is already loaded. Click "Refresh Graph" to reload from server.');
         }
 
         window.addEventListener('resize', () => {
