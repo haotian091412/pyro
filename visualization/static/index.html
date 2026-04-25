@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SMC / MCMC Particle Evolution 3D Visualizer</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            color: #e0e0e0;
+            overflow: hidden;
+            height: 100vh;
+        }
+
+        .app-container {
+            display: flex;
+            height: 100vh;
+        }
+
+        .sidebar {
+            width: 380px;
+            background: rgba(15, 23, 42, 0.95);
+            border-right: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 20px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .main-content {
+            flex: 1;
+            position: relative;
+        }
+
+        h1 {
+            font-size: 1.4rem;
+            margin-bottom: 20px;
+            color: #60a5fa;
+            font-weight: 600;
+        }
+
+        h2 {
+            font-size: 1rem;
+            margin: 15px 0 10px 0;
+            color: #94a3b8;
+            font-weight: 500;
+        }
+
+        .control-group {
+            margin-bottom: 15px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 0.85rem;
+            color: #cbd5e1;
+        }
+
+        select, input[type="number"], input[type="range"] {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-radius: 8px;
+            background: rgba(30, 41, 59, 0.8);
+            color: #e0e0e0;
+            font-size: 0.9rem;
+            transition: all 0.2s;
+        }
+
+        select:focus, input[type="number"]:focus {
+            outline: none;
+            border-color: #60a5fa;
+            box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.2);
+        }
+
+        input[type="range"] {
+            height: 6px;
+            padding: 0;
+        }
+
+        button {
+            width: 100%;
+            padding: 12px 20px;
+            border: none;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s;
+            margin-bottom: 8px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+            transform: translateY(-1px);
+        }
+
+        .btn-primary:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .btn-secondary {
+            background: rgba(71, 85, 105, 0.5);
+            color: #e0e0e0;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .btn-secondary:hover {
+            background: rgba(71, 85, 105, 0.8);
+        }
+
+        .btn-success {
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+            color: white;
+        }
+
+        .btn-success:hover {
+            background: linear-gradient(135deg, #059669 0%, #047857 100%);
+        }
+
+        .btn-warning {
+            background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+            color: white;
+        }
+
+        .animation-controls {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 15px;
+        }
+
+        .animation-controls button {
+            flex: 1;
+            padding: 8px 12px;
+            margin-bottom: 0;
+        }
+
+        .slider-container {
+            margin: 15px 0;
+        }
+
+        .slider-label {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 5px;
+        }
+
+        .info-panel {
+            background: rgba(30, 41, 59, 0.6);
+            border-radius: 8px;
+            padding: 12px;
+            margin-top: 10px;
+            font-size: 0.85rem;
+        }
+
+        .info-item {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 6px;
+        }
+
+        .info-label {
+            color: #94a3b8;
+        }
+
+        .info-value {
+            color: #60a5fa;
+            font-weight: 500;
+        }
+
+        .status-bar {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(15, 23, 42, 0.9);
+            padding: 10px 20px;
+            border-radius: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            gap: 20px;
+            font-size: 0.85rem;
+        }
+
+        .legend {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(15, 23, 42, 0.9);
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            font-size: 0.8rem;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+
+        .legend-color {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            margin-right: 10px;
+        }
+
+        .loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+        }
+
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 3px solid rgba(255, 255, 255, 0.1);
+            border-top-color: #60a5fa;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 15px;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .notification {
+            position: fixed;
+            top: 20px;
+            right: 420px;
+            background: rgba(16, 185, 129, 0.95);
+            color: white;
+            padding: 12px 20px;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            transform: translateX(120%);
+            transition: transform 0.3s ease;
+            z-index: 1000;
+        }
+
+        .notification.show {
+            transform: translateX(0);
+        }
+
+        .notification.error {
+            background: rgba(239, 68, 68, 0.95);
+        }
+
+        .row {
+            display: flex;
+            gap: 10px;
+        }
+
+        .row > * {
+            flex: 1;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .tooltip {
+            position: relative;
+        }
+
+        .tooltip::after {
+            content: attr(data-tooltip);
+            position: absolute;
+            bottom: 100%;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.9);
+            color: white;
+            padding: 5px 10px;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            white-space: nowrap;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.2s;
+            margin-bottom: 5px;
+        }
+
+        .tooltip:hover::after {
+            opacity: 1;
+        }
+
+        canvas {
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <div class="sidebar">
+            <h1>Particle Visualizer</h1>
+
+            <div class="control-group">
+                <label for="algorithm">Algorithm</label>
+                <select id="algorithm">
+                    <option value="mcmc_nuts">MCMC (NUTS)</option>
+                    <option value="mcmc_hmc">MCMC (HMC)</option>
+                    <option value="smc">SMC Filter</option>
+                </select>
+            </div>
+
+            <div class="control-group">
+                <label for="model">Target Model</label>
+                <select id="model">
+                    <option value="gmm_10d">10D Gaussian Mixture</option>
+                    <option value="harmonic_2d">2D Harmonic Oscillator</option>
+                </select>
+            </div>
+
+            <div id="mcmc-params">
+                <h2>MCMC Parameters</h2>
+                <div class="row">
+                    <div class="control-group">
+                        <label for="num-samples">Samples</label>
+                        <input type="number" id="num-samples" value="200" min="10" max="2000">
+                    </div>
+                    <div class="control-group">
+                        <label for="warmup-steps">Warmup</label>
+                        <input type="number" id="warmup-steps" value="100" min="0" max="500">
+                    </div>
+                </div>
+            </div>
+
+            <div id="smc-params" class="hidden">
+                <h2>SMC Parameters</h2>
+                <div class="row">
+                    <div class="control-group">
+                        <label for="num-particles">Particles</label>
+                        <input type="number" id="num-particles" value="100" min="10" max="500">
+                    </div>
+                    <div class="control-group">
+                        <label for="num-timesteps">Timesteps</label>
+                        <input type="number" id="num-timesteps" value="50" min="5" max="200">
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="control-group">
+                        <label for="process-noise">Process Noise</label>
+                        <input type="number" id="process-noise" value="1.0" min="0.1" max="5.0" step="0.1">
+                    </div>
+                    <div class="control-group">
+                        <label for="measurement-noise">Meas Noise</label>
+                        <input type="number" id="measurement-noise" value="1.0" min="0.1" max="5.0" step="0.1">
+                    </div>
+                </div>
+            </div>
+
+            <button id="run-btn" class="btn-primary">
+                Run Inference
+            </button>
+
+            <div id="animation-section" class="hidden">
+                <h2>Animation Controls</h2>
+                
+                <div class="animation-controls">
+                    <button id="play-btn" class="btn-success tooltip" data-tooltip="Play">
+                        ▶ Play
+                    </button>
+                    <button id="pause-btn" class="btn-warning tooltip" data-tooltip="Pause">
+                        ⏸ Pause
+                    </button>
+                    <button id="reset-btn" class="btn-secondary tooltip" data-tooltip="Reset">
+                        ⏮ Reset
+                    </button>
+                </div>
+
+                <div class="slider-container">
+                    <div class="slider-label">
+                        <span>Iteration</span>
+                        <span id="iteration-display">0 / 0</span>
+                    </div>
+                    <input type="range" id="iteration-slider" min="0" max="0" value="0">
+                </div>
+
+                <div class="slider-container">
+                    <div class="slider-label">
+                        <span>Speed</span>
+                        <span id="speed-display">1.0x</span>
+                    </div>
+                    <input type="range" id="speed-slider" min="0.1" max="5.0" step="0.1" value="1.0">
+                </div>
+            </div>
+
+            <div id="visualization-options">
+                <h2>Visualization</h2>
+                <div class="row">
+                    <div class="control-group">
+                        <label for="color-mode">Color By</label>
+                        <select id="color-mode">
+                            <option value="weight">Weight / Probability</option>
+                            <option value="iteration">Iteration</option>
+                        </select>
+                    </div>
+                    <div class="control-group">
+                        <label for="size-mode">Size By</label>
+                        <select id="size-mode">
+                            <option value="weight">Importance</option>
+                            <option value="constant">Constant</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="control-group">
+                    <label>
+                        <input type="checkbox" id="show-trajectories" checked>
+                        Show Trajectories
+                    </label>
+                </div>
+                <div class="control-group">
+                    <label>
+                        <input type="checkbox" id="show-target" checked>
+                        Show Target Distribution
+                    </label>
+                </div>
+                <div class="control-group">
+                    <label>
+                        <input type="checkbox" id="show-mechanisms" checked>
+                        Show Key Mechanisms
+                    </label>
+                </div>
+            </div>
+
+            <div id="info-panel" class="info-panel hidden">
+                <h2>Statistics</h2>
+                <div class="info-item">
+                    <span class="info-label">Algorithm:</span>
+                    <span class="info-value" id="stat-algorithm">-</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">Total Iterations:</span>
+                    <span class="info-value" id="stat-iterations">-</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">Particles/Samples:</span>
+                    <span class="info-value" id="stat-particles">-</span>
+                </div>
+                <div class="info-item" id="stat-resample-row">
+                    <span class="info-label">Resamples:</span>
+                    <span class="info-value" id="stat-resamples">-</span>
+                </div>
+                <div class="info-item" id="stat-accept-row">
+                    <span class="info-label">Accept Rate:</span>
+                    <span class="info-value" id="stat-accept-rate">-</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="main-content">
+            <canvas id="canvas"></canvas>
+
+            <div id="loading" class="loading hidden">
+                <div class="spinner"></div>
+                <p>Running inference...</p>
+            </div>
+
+            <div id="legend" class="legend hidden">
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #3b82f6;"></div>
+                    <span>High Weight</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #10b981;"></div>
+                    <span>Medium Weight</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #ef4444;"></div>
+                    <span>Low Weight</span>
+                </div>
+                <div class="legend-item" id="legend-accept">
+                    <div class="legend-color" style="background: #22c55e;"></div>
+                    <span>Accepted (MCMC)</span>
+                </div>
+                <div class="legend-item" id="legend-reject">
+                    <div class="legend-color" style="background: #f97316;"></div>
+                    <span>Rejected (MCMC)</span>
+                </div>
+                <div class="legend-item" id="legend-resample">
+                    <div class="legend-color" style="background: #a855f7;"></div>
+                    <span>Resampled (SMC)</span>
+                </div>
+            </div>
+
+            <div id="status-bar" class="status-bar hidden">
+                <span id="status-iteration">Iteration: 0</span>
+                <span id="status-mode">Mode: MCMC</span>
+                <span id="status-mechanism">-</span>
+            </div>
+        </div>
+    </div>
+
+    <div id="notification" class="notification"></div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
