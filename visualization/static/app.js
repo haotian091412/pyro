@@ -95,19 +95,38 @@ class ParticleVisualizer {
             const color = new THREE.Color();
             color.setHSL(0.6, 0.8, 0.3 + t * 0.4);
             colors.push(color.r, color.g, color.b);
-            sizes.push(0.1 + Math.random() * 0.2);
+            sizes.push(0.08 + Math.random() * 0.35);
         }
         
         geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-        geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-        geometry.setAttribute('size', new THREE.Float32BufferAttribute(sizes, 1));
+        geometry.setAttribute('aColor', new THREE.Float32BufferAttribute(colors, 3));
+        geometry.setAttribute('aSize', new THREE.Float32BufferAttribute(sizes, 1));
         
-        const material = new THREE.PointsMaterial({
-            size: 0.25,
-            vertexColors: true,
+        const material = new THREE.ShaderMaterial({
+            uniforms: {},
+            vertexShader: `
+                attribute float aSize;
+                attribute vec3 aColor;
+                varying vec3 vColor;
+                void main() {
+                    vColor = aColor;
+                    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+                    gl_PointSize = aSize * (300.0 / -mvPosition.z);
+                    gl_Position = projectionMatrix * mvPosition;
+                }
+            `,
+            fragmentShader: `
+                varying vec3 vColor;
+                void main() {
+                    float dist = length(gl_PointCoord - vec2(0.5));
+                    if (dist > 0.5) discard;
+                    float alpha = 1.0 - smoothstep(0.3, 0.5, dist);
+                    gl_FragColor = vec4(vColor, alpha);
+                }
+            `,
             transparent: true,
-            opacity: 0.9,
-            sizeAttenuation: true
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
         });
         
         this.particles = new THREE.Points(geometry, material);
@@ -340,21 +359,40 @@ class ParticleVisualizer {
         }
         
         geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-        geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-        geometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
+        geometry.setAttribute('aColor', new THREE.Float32BufferAttribute(colors, 3));
+        geometry.setAttribute('aSize', new THREE.Float32BufferAttribute(sizes, 1));
         
-        const material = new THREE.PointsMaterial({
-            size: 0.25,
-            vertexColors: true,
+        const material = new THREE.ShaderMaterial({
+            uniforms: {},
+            vertexShader: `
+                attribute float aSize;
+                attribute vec3 aColor;
+                varying vec3 vColor;
+                void main() {
+                    vColor = aColor;
+                    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+                    gl_PointSize = aSize * (300.0 / -mvPosition.z);
+                    gl_Position = projectionMatrix * mvPosition;
+                }
+            `,
+            fragmentShader: `
+                varying vec3 vColor;
+                void main() {
+                    float dist = length(gl_PointCoord - vec2(0.5));
+                    if (dist > 0.5) discard;
+                    float alpha = 1.0 - smoothstep(0.3, 0.5, dist);
+                    gl_FragColor = vec4(vColor, alpha);
+                }
+            `,
             transparent: true,
-            opacity: 0.9,
-            sizeAttenuation: true
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
         });
         
         this.particles = new THREE.Points(geometry, material);
         this.scene.add(this.particles);
         
-        console.log('Particles created successfully');
+        console.log('Particles created successfully with variable sizes');
     }
     
     createTrajectories() {
@@ -427,17 +465,34 @@ class ParticleVisualizer {
             }
             
             geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-            geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-            geometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
+            geometry.setAttribute('aColor', new THREE.Float32BufferAttribute(colors, 3));
+            geometry.setAttribute('aSize', new THREE.Float32BufferAttribute(sizes, 1));
             
-            const material = new THREE.PointsMaterial({
-                size: 0.15,
-                vertexColors: true,
+            const material = new THREE.ShaderMaterial({
+                uniforms: {},
+                vertexShader: `
+                    attribute float aSize;
+                    attribute vec3 aColor;
+                    varying vec3 vColor;
+                    void main() {
+                        vColor = aColor;
+                        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+                        gl_PointSize = aSize * (300.0 / -mvPosition.z);
+                        gl_Position = projectionMatrix * mvPosition;
+                    }
+                `,
+                fragmentShader: `
+                    varying vec3 vColor;
+                    void main() {
+                        float dist = length(gl_PointCoord - vec2(0.5));
+                        if (dist > 0.5) discard;
+                        float alpha = 0.4 * (1.0 - smoothstep(0.3, 0.5, dist));
+                        gl_FragColor = vec4(vColor, alpha);
+                    }
+                `,
                 transparent: true,
-                opacity: 0.4,
-                sizeAttenuation: true,
-                depthWrite: false,
-                blending: THREE.AdditiveBlending
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
             });
             
             this.targetPoints = new THREE.Points(geometry, material);
@@ -453,8 +508,8 @@ class ParticleVisualizer {
         if (!record) return;
         
         const positions = this.particles.geometry.attributes.position.array;
-        const colors = this.particles.geometry.attributes.color.array;
-        const sizes = this.particles.geometry.attributes.size.array;
+        const colors = this.particles.geometry.attributes.aColor.array;
+        const sizes = this.particles.geometry.attributes.aSize.array;
         
         const weights = record.weights || [];
         const maxWeight = Math.max(...weights, 1e-10);
@@ -507,8 +562,8 @@ class ParticleVisualizer {
         }
         
         this.particles.geometry.attributes.position.needsUpdate = true;
-        this.particles.geometry.attributes.color.needsUpdate = true;
-        this.particles.geometry.attributes.size.needsUpdate = true;
+        this.particles.geometry.attributes.aColor.needsUpdate = true;
+        this.particles.geometry.attributes.aSize.needsUpdate = true;
         
         document.getElementById('iteration-slider').value = this.currentIteration;
         document.getElementById('iteration-display').textContent = 
