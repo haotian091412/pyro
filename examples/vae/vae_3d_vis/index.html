@@ -302,6 +302,80 @@
             font-weight: bold;
             z-index: 10;
         }
+        
+        .kl-table-container {
+            max-height: 200px;
+            overflow-y: auto;
+            margin-top: 10px;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 6px;
+        }
+        
+        .kl-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+        }
+        
+        .kl-table th, .kl-table td {
+            padding: 8px 12px;
+            text-align: center;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .kl-table th {
+            background: rgba(0, 212, 255, 0.2);
+            color: #00d4ff;
+            position: sticky;
+            top: 0;
+            font-weight: bold;
+        }
+        
+        .kl-table tr:hover {
+            background: rgba(255, 255, 255, 0.05);
+        }
+        
+        .kl-table .collapsed {
+            color: #ff6b6b;
+            font-weight: bold;
+        }
+        
+        .kl-table .normal {
+            color: #00d4ff;
+        }
+        
+        .kl-bar-cell {
+            width: 120px;
+            text-align: left;
+        }
+        
+        .kl-mini-bar {
+            display: inline-block;
+            height: 12px;
+            background: linear-gradient(to right, #00d4ff, #0088aa);
+            border-radius: 2px;
+            max-width: 100px;
+        }
+        
+        .kl-mini-bar.collapsed {
+            background: linear-gradient(to right, #ff6b6b, #c44569);
+        }
+        
+        .summary-text {
+            font-size: 12px;
+            color: #888;
+            margin-top: 10px;
+            line-height: 1.5;
+        }
+        
+        .summary-text strong {
+            color: #00d4ff;
+        }
+        
+        .summary-text .collapsed-label {
+            color: #ff6b6b;
+            font-weight: bold;
+        }
     </style>
 </head>
 <body>
@@ -399,8 +473,24 @@
                             <span>维度 ...</span>
                         </div>
                     </div>
+                    <div class="summary-text" id="kl-summary">
+                    </div>
+                    <div class="kl-table-container">
+                        <table class="kl-table" id="kl-table">
+                            <thead>
+                                <tr>
+                                    <th>维度</th>
+                                    <th>平均KL值</th>
+                                    <th>可视化</th>
+                                    <th>状态</th>
+                                </tr>
+                            </thead>
+                            <tbody id="kl-table-body">
+                            </tbody>
+                        </table>
+                    </div>
                     <p style="font-size: 11px; color: #888; margin-top: 10px;">
-                        红色柱状图表示KL散度接近0的维度（可能发生posterior collapse）
+                        红色柱状图/行表示KL散度接近0的维度（可能发生posterior collapse）
                     </p>
                 </div>
                 
@@ -566,16 +656,37 @@
         
         function createKLChart() {
             const chart = document.getElementById('kl-chart');
+            const tableBody = document.getElementById('kl-table-body');
+            const summaryDiv = document.getElementById('kl-summary');
+            
             const avgKL = data.posterior_collapse.avg_kl_per_dim;
+            const stdKL = data.posterior_collapse.std_kl_per_dim || [];
             const collapsedDims = new Set(data.posterior_collapse.collapsed_dims);
             const maxKL = Math.max(...avgKL, 0.1);
+            const collapsedThreshold = data.posterior_collapse.collapsed_threshold || 0.01;
             
             chart.innerHTML = '';
+            tableBody.innerHTML = '';
+            
+            const totalKL = avgKL.reduce((a, b) => a + b, 0);
+            const avgTotalKL = totalKL / avgKL.length;
+            const maxKLValue = Math.max(...avgKL);
+            const minKLValue = Math.min(...avgKL);
+            
+            summaryDiv.innerHTML = `
+                <strong>统计摘要:</strong><br>
+                &bull; 总KL散度: <strong>${totalKL.toFixed(4)}</strong><br>
+                &bull; 平均每维度KL: <strong>${avgTotalKL.toFixed(4)}</strong><br>
+                &bull; 最大KL维度: 维度 ${avgKL.indexOf(maxKLValue)} (${maxKLValue.toFixed(4)})<br>
+                &bull; 最小KL维度: 维度 ${avgKL.indexOf(minKLValue)} (${minKLValue.toFixed(4)})<br>
+                &bull; Collapse阈值: KL &lt; <span class="collapsed-label">${collapsedThreshold}</span>
+            `;
             
             avgKL.forEach((kl, index) => {
                 const height = Math.max((kl / maxKL) * 130, 5);
                 const bar = document.createElement('div');
-                bar.className = 'bar' + (collapsedDims.has(index) ? ' collapsed' : '');
+                const isCollapsed = collapsedDims.has(index);
+                bar.className = 'bar' + (isCollapsed ? ' collapsed' : '');
                 bar.style.height = height + 'px';
                 bar.title = `维度 ${index}: KL = ${kl.toFixed(4)}`;
                 
@@ -585,6 +696,31 @@
                 bar.appendChild(tooltip);
                 
                 chart.appendChild(bar);
+                
+                const row = document.createElement('tr');
+                const std = stdKL[index] || 0;
+                
+                const barWidth = Math.max((kl / maxKLValue) * 100, 5);
+                
+                row.innerHTML = `
+                    <td class="${isCollapsed ? 'collapsed' : 'normal'}">${index}</td>
+                    <td class="${isCollapsed ? 'collapsed' : 'normal'}">
+                        ${kl.toFixed(4)}
+                        <span style="font-size: 10px; color: #666;">
+                            (±${std.toFixed(4)})
+                        </span>
+                    </td>
+                    <td class="kl-bar-cell">
+                        <div class="kl-mini-bar ${isCollapsed ? 'collapsed' : ''}" 
+                             style="width: ${barWidth}%;"
+                             title="KL = ${kl.toFixed(4)}"></div>
+                    </td>
+                    <td class="${isCollapsed ? 'collapsed' : 'normal'}">
+                        ${isCollapsed ? '⚠️ Collapsed' : '✓ Active'}
+                    </td>
+                `;
+                
+                tableBody.appendChild(row);
             });
         }
         
