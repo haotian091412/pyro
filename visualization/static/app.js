@@ -4,12 +4,19 @@ class ParticleVisualizer {
         this.scene = null;
         this.camera = null;
         this.renderer = null;
-        this.controls = { isDragging: false, lastX: 0, lastY: 0 };
+        this.controls = {
+            isDragging: false,
+            lastX: 0,
+            lastY: 0,
+            theta: Math.PI / 4,
+            phi: Math.PI / 4,
+            radius: 15
+        };
         
         this.particles = null;
         this.trajectories = [];
-        this.targetDistribution = null;
-        this.mechanismIndicators = [];
+        this.targetPoints = null;
+        this.mechanismFlash = null;
         
         this.data = null;
         this.currentIteration = 0;
@@ -32,21 +39,20 @@ class ParticleVisualizer {
         this.scene = new THREE.Scene();
         this.scene.background = new THREE.Color(0x1a1a2e);
         
-        const width = this.canvas.clientWidth;
-        const height = this.canvas.clientHeight;
+        const width = this.canvas.clientWidth || window.innerWidth - 380;
+        const height = this.canvas.clientHeight || window.innerHeight;
         
         this.camera = new THREE.PerspectiveCamera(60, width / height, 0.1, 1000);
-        this.camera.position.set(10, 8, 10);
-        this.camera.lookAt(0, 0, 0);
+        this.updateCameraPosition();
         
         this.renderer = new THREE.WebGLRenderer({
             canvas: this.canvas,
             antialias: true
         });
         this.renderer.setSize(width, height);
-        this.renderer.setPixelRatio(window.devicePixelRatio);
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
         
-        const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
         this.scene.add(ambientLight);
         
         const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
@@ -62,20 +68,30 @@ class ParticleVisualizer {
         this.addDemoParticles();
     }
     
+    updateCameraPosition() {
+        const center = new THREE.Vector3(0, 0, 0);
+        const x = this.controls.radius * Math.sin(this.controls.phi) * Math.cos(this.controls.theta);
+        const y = this.controls.radius * Math.cos(this.controls.phi);
+        const z = this.controls.radius * Math.sin(this.controls.phi) * Math.sin(this.controls.theta);
+        
+        this.camera.position.set(x, y, z);
+        this.camera.lookAt(center);
+    }
+    
     addDemoParticles() {
         const geometry = new THREE.BufferGeometry();
         const positions = [];
         const colors = [];
         const sizes = [];
         
-        for (let i = 0; i < 50; i++) {
+        for (let i = 0; i < 100; i++) {
             positions.push(
-                (Math.random() - 0.5) * 10,
-                (Math.random() - 0.5) * 10,
-                (Math.random() - 0.5) * 10
+                (Math.random() - 0.5) * 15,
+                (Math.random() - 0.5) * 15,
+                (Math.random() - 0.5) * 15
             );
             
-            const t = i / 50;
+            const t = i / 100;
             const color = new THREE.Color();
             color.setHSL(0.6, 0.8, 0.3 + t * 0.4);
             colors.push(color.r, color.g, color.b);
@@ -87,7 +103,7 @@ class ParticleVisualizer {
         geometry.setAttribute('size', new THREE.Float32BufferAttribute(sizes, 1));
         
         const material = new THREE.PointsMaterial({
-            size: 0.15,
+            size: 0.25,
             vertexColors: true,
             transparent: true,
             opacity: 0.9,
@@ -138,14 +154,13 @@ class ParticleVisualizer {
         
         document.getElementById('show-target').addEventListener('change', (e) => {
             this.showTarget = e.target.checked;
-            if (this.targetDistribution) {
-                this.targetDistribution.visible = this.showTarget;
+            if (this.targetPoints) {
+                this.targetPoints.visible = this.showTarget;
             }
         });
         
         document.getElementById('show-mechanisms').addEventListener('change', (e) => {
             this.showMechanisms = e.target.checked;
-            this.updateMechanismsVisibility();
         });
         
         window.addEventListener('resize', () => this.onResize());
@@ -170,21 +185,21 @@ class ParticleVisualizer {
                 endpoint = '/api/run/smc';
                 params = {
                     model: model,
-                    num_particles: parseInt(document.getElementById('num-particles').value),
-                    num_timesteps: parseInt(document.getElementById('num-timesteps').value),
-                    process_noise: parseFloat(document.getElementById('process-noise').value),
-                    measurement_noise: parseFloat(document.getElementById('measurement-noise').value),
-                    ess_threshold: 0.5
+                    num_particles: parseInt(document.getElementById('num-particles-smc').value),
+                    num_timesteps: parseInt(document.getElementById('num-timesteps-smc').value),
+                    ess_threshold: parseFloat(document.getElementById('ess-threshold').value),
                 };
             } else {
                 endpoint = '/api/run/mcmc';
                 params = {
                     model: model,
-                    num_samples: parseInt(document.getElementById('num-samples').value),
-                    warmup_steps: parseInt(document.getElementById('warmup-steps').value),
-                    kernel: algorithm === 'mcmc_hmc' ? 'hmc' : 'nuts'
+                    num_samples: parseInt(document.getElementById('num-particles-mcmc').value),
+                    warmup_steps: parseInt(document.getElementById('num-iterations-mcmc').value),
+                    proposal_scale: parseFloat(document.getElementById('proposal-scale').value),
                 };
             }
+            
+            console.log('Running inference with params:', params);
             
             const response = await fetch(endpoint, {
                 method: 'POST',
@@ -195,10 +210,13 @@ class ParticleVisualizer {
             });
             
             if (!response.ok) {
-                throw new Error('Inference failed');
+                const errorText = await response.text();
+                throw new Error(`Inference failed: ${errorText}`);
             }
             
             this.data = await response.json();
+            console.log('Received data:', this.data);
+            
             this.processData();
             this.showNotification('Inference completed successfully!');
             
@@ -213,6 +231,7 @@ class ParticleVisualizer {
     
     processData() {
         if (!this.data || !this.data.records || this.data.records.length === 0) {
+            console.error('No records in data:', this.data);
             return;
         }
         
@@ -229,34 +248,28 @@ class ParticleVisualizer {
         document.getElementById('legend').classList.remove('hidden');
         document.getElementById('status-bar').classList.remove('hidden');
         
+        const isMCMC = this.data.algorithm === 'MCMC';
+        
         document.getElementById('stat-algorithm').textContent = this.data.algorithm;
         document.getElementById('stat-iterations').textContent = this.data.records.length;
+        document.getElementById('stat-particles').textContent = this.data.num_particles || this.data.records[0].positions_3d.length;
         
-        if (this.data.algorithm === 'SMC') {
-            document.getElementById('stat-particles').textContent = this.data.num_particles;
-            document.getElementById('stat-resample-row').classList.remove('hidden');
-            document.getElementById('stat-accept-row').classList.add('hidden');
-            
-            const resampleCount = this.data.records.filter(r => r.resampled).length;
-            document.getElementById('stat-resamples').textContent = resampleCount;
-            
-            document.getElementById('legend-accept').classList.add('hidden');
-            document.getElementById('legend-reject').classList.add('hidden');
-            document.getElementById('legend-resample').classList.remove('hidden');
-            
-            document.getElementById('status-mode').textContent = 'Mode: SMC';
-        } else {
-            document.getElementById('stat-particles').textContent = this.data.num_samples;
-            document.getElementById('stat-resample-row').classList.add('hidden');
-            document.getElementById('stat-accept-row').classList.remove('hidden');
-            document.getElementById('stat-accept-rate').textContent = 'N/A';
-            
-            document.getElementById('legend-accept').classList.remove('hidden');
-            document.getElementById('legend-reject').classList.remove('hidden');
-            document.getElementById('legend-resample').classList.add('hidden');
-            
-            document.getElementById('status-mode').textContent = 'Mode: MCMC';
+        document.getElementById('stat-accept-row').classList.toggle('hidden', !isMCMC);
+        document.getElementById('stat-resample-row').classList.toggle('hidden', isMCMC);
+        
+        document.getElementById('legend-accept').classList.toggle('hidden', !isMCMC);
+        document.getElementById('legend-reject').classList.toggle('hidden', !isMCMC);
+        document.getElementById('legend-resample').classList.toggle('hidden', isMCMC);
+        
+        if (isMCMC && this.data.accept_rate !== undefined) {
+            document.getElementById('stat-accept-rate').textContent = (this.data.accept_rate * 100).toFixed(1) + '%';
         }
+        
+        if (!isMCMC && this.data.resample_count !== undefined) {
+            document.getElementById('stat-resamples').textContent = this.data.resample_count;
+        }
+        
+        document.getElementById('status-mode').textContent = `Mode: ${this.data.algorithm}`;
         
         this.clearScene();
         this.createParticles();
@@ -273,40 +286,40 @@ class ParticleVisualizer {
     clearScene() {
         if (this.particles) {
             this.scene.remove(this.particles);
-            this.particles.geometry.dispose();
-            this.particles.material.dispose();
+            if (this.particles.geometry) this.particles.geometry.dispose();
+            if (this.particles.material) this.particles.material.dispose();
             this.particles = null;
         }
         
         this.trajectories.forEach(t => {
             this.scene.remove(t);
-            t.geometry.dispose();
-            t.material.dispose();
+            if (t.geometry) t.geometry.dispose();
+            if (t.material) t.material.dispose();
         });
         this.trajectories = [];
         
-        if (this.targetDistribution) {
-            this.scene.remove(this.targetDistribution);
-            if (this.targetDistribution.geometry) {
-                this.targetDistribution.geometry.dispose();
-            }
-            if (this.targetDistribution.material) {
-                this.targetDistribution.material.dispose();
-            }
-            this.targetDistribution = null;
+        if (this.targetPoints) {
+            this.scene.remove(this.targetPoints);
+            if (this.targetPoints.geometry) this.targetPoints.geometry.dispose();
+            if (this.targetPoints.material) this.targetPoints.material.dispose();
+            this.targetPoints = null;
         }
         
-        this.mechanismIndicators.forEach(m => {
-            this.scene.remove(m);
-            if (m.geometry) m.geometry.dispose();
-            if (m.material) m.material.dispose();
-        });
-        this.mechanismIndicators = [];
+        if (this.mechanismFlash) {
+            this.scene.remove(this.mechanismFlash);
+            if (this.mechanismFlash.geometry) this.mechanismFlash.geometry.dispose();
+            if (this.mechanismFlash.material) this.mechanismFlash.material.dispose();
+            this.mechanismFlash = null;
+        }
     }
     
     createParticles() {
+        if (!this.data || !this.data.records || this.data.records.length === 0) return;
+        
         const record = this.data.records[0];
         const numParticles = record.positions_3d.length;
+        
+        console.log(`Creating ${numParticles} particles...`);
         
         const geometry = new THREE.BufferGeometry();
         const positions = new Float32Array(numParticles * 3);
@@ -323,44 +336,25 @@ class ParticleVisualizer {
             colors[i * 3 + 1] = 0.51;
             colors[i * 3 + 2] = 0.96;
             
-            sizes[i] = 0.15;
+            sizes[i] = 0.25;
         }
         
         geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
         geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
         geometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
         
-        const material = new THREE.ShaderMaterial({
-            uniforms: {
-                uTime: { value: 0 }
-            },
-            vertexShader: `
-                attribute float size;
-                attribute vec3 color;
-                varying vec3 vColor;
-                void main() {
-                    vColor = color;
-                    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-                    gl_PointSize = size * (300.0 / -mvPosition.z);
-                    gl_Position = projectionMatrix * mvPosition;
-                }
-            `,
-            fragmentShader: `
-                varying vec3 vColor;
-                void main() {
-                    float dist = length(gl_PointCoord - vec2(0.5));
-                    if (dist > 0.5) discard;
-                    float alpha = 1.0 - smoothstep(0.3, 0.5, dist);
-                    gl_FragColor = vec4(vColor, alpha);
-                }
-            `,
+        const material = new THREE.PointsMaterial({
+            size: 0.25,
+            vertexColors: true,
             transparent: true,
-            depthWrite: false,
-            blending: THREE.AdditiveBlending
+            opacity: 0.9,
+            sizeAttenuation: true
         });
         
         this.particles = new THREE.Points(geometry, material);
         this.scene.add(this.particles);
+        
+        console.log('Particles created successfully');
     }
     
     createTrajectories() {
@@ -370,14 +364,20 @@ class ParticleVisualizer {
         if (records.length < 2) return;
         
         const numParticles = records[0].positions_3d.length;
-        const numTrajectories = Math.min(numParticles, 30);
+        const numTrajectories = Math.min(numParticles, 20);
+        
+        console.log(`Creating ${numTrajectories} trajectories...`);
         
         for (let p = 0; p < numTrajectories; p++) {
             const points = [];
             for (let i = 0; i < records.length; i++) {
                 const pos = records[i].positions_3d[p];
-                points.push(new THREE.Vector3(pos[0], pos[1], pos[2]));
+                if (pos && pos.length >= 3) {
+                    points.push(new THREE.Vector3(pos[0], pos[1], pos[2]));
+                }
             }
+            
+            if (points.length < 2) continue;
             
             const geometry = new THREE.BufferGeometry().setFromPoints(points);
             
@@ -387,7 +387,7 @@ class ParticleVisualizer {
             const material = new THREE.LineBasicMaterial({
                 color: color,
                 transparent: true,
-                opacity: 0.6
+                opacity: 0.5
             });
             
             const line = new THREE.Line(geometry, material);
@@ -402,76 +402,85 @@ class ParticleVisualizer {
         
         const dist = this.data.target_distribution;
         
-        if (dist.type === '3d') {
-            const positions = dist.positions;
-            const values = dist.values;
-            
-            if (!positions || positions.length === 0) return;
+        if (dist.type === '3d' && dist.positions && dist.positions.length > 0) {
+            console.log(`Creating target distribution with ${dist.positions.length} points...`);
             
             const geometry = new THREE.BufferGeometry();
-            const posArray = new Float32Array(positions.length * 3);
-            const colors = new Float32Array(positions.length * 3);
-            const sizes = new Float32Array(positions.length);
+            const positions = new Float32Array(dist.positions.length * 3);
+            const colors = new Float32Array(dist.positions.length * 3);
+            const sizes = new Float32Array(dist.positions.length);
             
-            for (let i = 0; i < positions.length; i++) {
-                posArray[i * 3] = positions[i][0];
-                posArray[i * 3 + 1] = positions[i][1];
-                posArray[i * 3 + 2] = positions[i][2];
+            for (let i = 0; i < dist.positions.length; i++) {
+                const pos = dist.positions[i];
+                positions[i * 3] = pos[0];
+                positions[i * 3 + 1] = pos[1];
+                positions[i * 3 + 2] = pos[2];
                 
-                const t = values[i];
+                const t = dist.values[i];
                 const color = new THREE.Color();
                 color.setHSL(0.1 + t * 0.2, 0.8, 0.3 + t * 0.4);
                 colors[i * 3] = color.r;
                 colors[i * 3 + 1] = color.g;
                 colors[i * 3 + 2] = color.b;
                 
-                sizes[i] = 0.05 + t * 0.1;
+                sizes[i] = 0.08 + t * 0.15;
             }
             
-            geometry.setAttribute('position', new THREE.BufferAttribute(posArray, 3));
+            geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
             geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
             geometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
             
             const material = new THREE.PointsMaterial({
-                size: 0.1,
+                size: 0.15,
                 vertexColors: true,
                 transparent: true,
-                opacity: 0.5,
+                opacity: 0.4,
                 sizeAttenuation: true,
                 depthWrite: false,
                 blending: THREE.AdditiveBlending
             });
             
-            this.targetDistribution = new THREE.Points(geometry, material);
-            this.targetDistribution.visible = this.showTarget;
-            this.scene.add(this.targetDistribution);
+            this.targetPoints = new THREE.Points(geometry, material);
+            this.targetPoints.visible = this.showTarget;
+            this.scene.add(this.targetPoints);
         }
     }
     
     updateIteration() {
-        if (!this.data || !this.data.records) return;
+        if (!this.data || !this.data.records || !this.particles) return;
         
         const record = this.data.records[this.currentIteration];
-        if (!record || !this.particles) return;
+        if (!record) return;
         
         const positions = this.particles.geometry.attributes.position.array;
         const colors = this.particles.geometry.attributes.color.array;
         const sizes = this.particles.geometry.attributes.size.array;
         
         const weights = record.weights || [];
-        const maxWeight = Math.max(...weights, 1);
+        const maxWeight = Math.max(...weights, 1e-10);
+        
+        const accepted = record.accepted || [];
+        const isMCMC = this.data.algorithm === 'MCMC';
         
         for (let i = 0; i < record.positions_3d.length; i++) {
             const pos = record.positions_3d[i];
-            positions[i * 3] = pos[0];
-            positions[i * 3 + 1] = pos[1];
-            positions[i * 3 + 2] = pos[2];
+            if (pos && pos.length >= 3) {
+                positions[i * 3] = pos[0];
+                positions[i * 3 + 1] = pos[1];
+                positions[i * 3 + 2] = pos[2];
+            }
             
-            const weight = weights[i] || 1;
+            const weight = weights[i] !== undefined ? weights[i] : 1;
             const normalizedWeight = weight / maxWeight;
             
             let color;
-            if (this.colorMode === 'iteration') {
+            if (this.colorMode === 'accepted' && isMCMC && accepted.length > i) {
+                if (accepted[i]) {
+                    color = new THREE.Color(0x22c55e);
+                } else {
+                    color = new THREE.Color(0xf97316);
+                }
+            } else if (this.colorMode === 'iteration') {
                 const t = this.currentIteration / this.data.records.length;
                 color = new THREE.Color();
                 color.setHSL(0.6 + t * 0.2, 0.8, 0.5);
@@ -491,9 +500,9 @@ class ParticleVisualizer {
             colors[i * 3 + 2] = color.b;
             
             if (this.sizeMode === 'weight') {
-                sizes[i] = 0.05 + normalizedWeight * 0.25;
+                sizes[i] = 0.1 + normalizedWeight * 0.4;
             } else {
-                sizes[i] = 0.15;
+                sizes[i] = 0.25;
             }
         }
         
@@ -510,24 +519,39 @@ class ParticleVisualizer {
     }
     
     updateMechanismIndicators(record) {
-        this.mechanismIndicators.forEach(m => {
-            this.scene.remove(m);
-            if (m.geometry) m.geometry.dispose();
-            if (m.material) m.material.dispose();
-        });
-        this.mechanismIndicators = [];
+        if (this.mechanismFlash) {
+            this.scene.remove(this.mechanismFlash);
+            if (this.mechanismFlash.material) this.mechanismFlash.material.dispose();
+            if (this.mechanismFlash.geometry) this.mechanismFlash.geometry.dispose();
+            this.mechanismFlash = null;
+        }
         
-        if (!this.showMechanisms) return;
+        if (!this.showMechanisms) {
+            document.getElementById('status-mechanism').textContent = '-';
+            document.getElementById('status-mechanism').style.color = '#94a3b8';
+            return;
+        }
         
-        let mechanismText = '-';
+        const isMCMC = this.data.algorithm === 'MCMC';
+        const accepted = record.accepted || [];
         
-        if (this.data.algorithm === 'SMC' && record.resampled) {
-            mechanismText = 'Resampled!';
-            document.getElementById('status-mechanism').textContent = mechanismText;
+        if (isMCMC && accepted.length > 0) {
+            const numAccepted = accepted.filter(a => a).length;
+            const acceptRate = numAccepted / accepted.length;
+            
+            if (acceptRate > 0.5) {
+                document.getElementById('status-mechanism').textContent = 'Mostly Accepted';
+                document.getElementById('status-mechanism').style.color = '#22c55e';
+            } else {
+                document.getElementById('status-mechanism').textContent = 'Mostly Rejected';
+                document.getElementById('status-mechanism').style.color = '#f97316';
+            }
+        } else if (!isMCMC && record.resampled) {
+            document.getElementById('status-mechanism').textContent = 'Resampled!';
             document.getElementById('status-mechanism').style.color = '#a855f7';
             
             const flash = new THREE.Mesh(
-                new THREE.SphereGeometry(8, 32, 32),
+                new THREE.SphereGeometry(12, 32, 32),
                 new THREE.MeshBasicMaterial({
                     color: 0xa855f7,
                     transparent: true,
@@ -535,26 +559,16 @@ class ParticleVisualizer {
                     side: THREE.BackSide
                 })
             );
-            this.mechanismIndicators.push(flash);
+            this.mechanismFlash = flash;
             this.scene.add(flash);
             
             setTimeout(() => {
-                if (this.scene.children.includes(flash)) {
+                if (this.mechanismFlash === flash && this.scene.children.includes(flash)) {
                     this.scene.remove(flash);
+                    if (flash.material) flash.material.dispose();
+                    if (flash.geometry) flash.geometry.dispose();
                 }
-            }, 500);
-        } else if (this.data.algorithm === 'MCMC') {
-            if (record.accepted !== undefined && record.accepted !== null) {
-                if (record.accepted[0]) {
-                    mechanismText = 'Accepted';
-                    document.getElementById('status-mechanism').textContent = mechanismText;
-                    document.getElementById('status-mechanism').style.color = '#22c55e';
-                } else {
-                    mechanismText = 'Rejected';
-                    document.getElementById('status-mechanism').textContent = mechanismText;
-                    document.getElementById('status-mechanism').style.color = '#f97316';
-                }
-            }
+            }, 800);
         } else {
             document.getElementById('status-mechanism').textContent = '-';
             document.getElementById('status-mechanism').style.color = '#94a3b8';
@@ -562,18 +576,14 @@ class ParticleVisualizer {
     }
     
     updateVisualization() {
-        this.updateIteration();
+        if (this.data) {
+            this.updateIteration();
+        }
     }
     
     updateTrajectoriesVisibility() {
         this.trajectories.forEach(t => {
             t.visible = this.showTrajectories;
-        });
-    }
-    
-    updateMechanismsVisibility() {
-        this.mechanismIndicators.forEach(m => {
-            m.visible = this.showMechanisms;
         });
     }
     
@@ -586,12 +596,14 @@ class ParticleVisualizer {
         
         this.data.records.forEach(record => {
             record.positions_3d.forEach(pos => {
-                minX = Math.min(minX, pos[0]);
-                maxX = Math.max(maxX, pos[0]);
-                minY = Math.min(minY, pos[1]);
-                maxY = Math.max(maxY, pos[1]);
-                minZ = Math.min(minZ, pos[2]);
-                maxZ = Math.max(maxZ, pos[2]);
+                if (pos && pos.length >= 3) {
+                    minX = Math.min(minX, pos[0]);
+                    maxX = Math.max(maxX, pos[0]);
+                    minY = Math.min(minY, pos[1]);
+                    maxY = Math.max(maxY, pos[1]);
+                    minZ = Math.min(minZ, pos[2]);
+                    maxZ = Math.max(maxZ, pos[2]);
+                }
             });
         });
         
@@ -599,15 +611,15 @@ class ParticleVisualizer {
         const centerY = (minY + maxY) / 2;
         const centerZ = (minZ + maxZ) / 2;
         
-        const size = Math.max(maxX - minX, maxY - minY, maxZ - minZ, 5);
-        const distance = size * 1.5;
+        const size = Math.max(maxX - minX, maxY - minY, maxZ - minZ, 10);
+        this.controls.radius = size * 1.2;
         
-        this.camera.position.set(
-            centerX + distance,
-            centerY + distance * 0.8,
-            centerZ + distance
-        );
-        this.camera.lookAt(centerX, centerY, centerZ);
+        this.controls.theta = Math.PI / 4;
+        this.controls.phi = Math.PI / 4;
+        
+        this.updateCameraPosition();
+        
+        console.log(`Camera adjusted: radius=${this.controls.radius.toFixed(2)}`);
     }
     
     play() {
@@ -630,7 +642,7 @@ class ParticleVisualizer {
         if (this.isPlaying && this.data && this.data.records) {
             const deltaTime = currentTime - this.lastFrameTime;
             
-            if (deltaTime > 100 / this.animationSpeed) {
+            if (deltaTime > 150 / this.animationSpeed) {
                 this.lastFrameTime = currentTime;
                 
                 this.currentIteration++;
@@ -646,8 +658,8 @@ class ParticleVisualizer {
     }
     
     onResize() {
-        const width = this.canvas.clientWidth;
-        const height = this.canvas.clientHeight;
+        const width = this.canvas.clientWidth || window.innerWidth - 380;
+        const height = this.canvas.clientHeight || window.innerHeight;
         
         this.camera.aspect = width / height;
         this.camera.updateProjectionMatrix();
@@ -667,19 +679,11 @@ class ParticleVisualizer {
         const deltaX = e.clientX - this.controls.lastX;
         const deltaY = e.clientY - this.controls.lastY;
         
-        const spherical = new THREE.Spherical();
-        const center = new THREE.Vector3(0, 0, 0);
+        this.controls.theta -= deltaX * 0.01;
+        this.controls.phi -= deltaY * 0.01;
+        this.controls.phi = Math.max(0.1, Math.min(Math.PI - 0.1, this.controls.phi));
         
-        const relativePos = new THREE.Vector3().subVectors(this.camera.position, center);
-        spherical.setFromVector3(relativePos);
-        
-        spherical.theta -= deltaX * 0.01;
-        spherical.phi -= deltaY * 0.01;
-        spherical.phi = Math.max(0.1, Math.min(Math.PI - 0.1, spherical.phi));
-        
-        relativePos.setFromSpherical(spherical);
-        this.camera.position.addVectors(center, relativePos);
-        this.camera.lookAt(center);
+        this.updateCameraPosition();
         
         this.controls.lastX = e.clientX;
         this.controls.lastY = e.clientY;
@@ -692,16 +696,11 @@ class ParticleVisualizer {
     onWheel(e) {
         e.preventDefault();
         
-        const zoom = e.deltaY > 0 ? 1.1 : 0.9;
+        const zoom = e.deltaY > 0 ? 1.05 : 0.95;
+        this.controls.radius *= zoom;
+        this.controls.radius = Math.max(3, Math.min(50, this.controls.radius));
         
-        const center = new THREE.Vector3(0, 0, 0);
-        const relativePos = new THREE.Vector3().subVectors(this.camera.position, center);
-        relativePos.multiplyScalar(zoom);
-        
-        const distance = relativePos.length();
-        if (distance > 2 && distance < 100) {
-            this.camera.position.addVectors(center, relativePos);
-        }
+        this.updateCameraPosition();
     }
     
     showLoading(show) {
@@ -733,5 +732,7 @@ class ParticleVisualizer {
 
 
 document.addEventListener('DOMContentLoaded', () => {
+    console.log('Initializing ParticleVisualizer...');
     new ParticleVisualizer();
+    console.log('ParticleVisualizer initialized');
 });

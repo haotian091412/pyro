@@ -317,17 +317,16 @@
             <div class="control-group">
                 <label for="algorithm">Algorithm</label>
                 <select id="algorithm">
-                    <option value="mcmc_nuts">MCMC (NUTS)</option>
-                    <option value="mcmc_hmc">MCMC (HMC)</option>
+                    <option value="mcmc_mh">MCMC (Metropolis-Hastings)</option>
                     <option value="smc">SMC Filter</option>
                 </select>
             </div>
 
             <div class="control-group">
-                <label for="model">Target Model</label>
+                <label for="model">Target Distribution</label>
                 <select id="model">
-                    <option value="gmm_10d">10D Gaussian Mixture</option>
-                    <option value="harmonic_2d">2D Harmonic Oscillator</option>
+                    <option value="gmm_3d">3D Gaussian Mixture (3 modes)</option>
+                    <option value="double_well_3d">3D Double Well</option>
                 </select>
             </div>
 
@@ -335,13 +334,17 @@
                 <h2>MCMC Parameters</h2>
                 <div class="row">
                     <div class="control-group">
-                        <label for="num-samples">Samples</label>
-                        <input type="number" id="num-samples" value="200" min="10" max="2000">
+                        <label for="num-particles-mcmc">Particles</label>
+                        <input type="number" id="num-particles-mcmc" value="50" min="10" max="200">
                     </div>
                     <div class="control-group">
-                        <label for="warmup-steps">Warmup</label>
-                        <input type="number" id="warmup-steps" value="100" min="0" max="500">
+                        <label for="num-iterations-mcmc">Iterations</label>
+                        <input type="number" id="num-iterations-mcmc" value="100" min="20" max="500">
                     </div>
+                </div>
+                <div class="control-group">
+                    <label for="proposal-scale">Proposal Scale</label>
+                    <input type="number" id="proposal-scale" value="0.8" min="0.1" max="3.0" step="0.1">
                 </div>
             </div>
 
@@ -349,23 +352,17 @@
                 <h2>SMC Parameters</h2>
                 <div class="row">
                     <div class="control-group">
-                        <label for="num-particles">Particles</label>
-                        <input type="number" id="num-particles" value="100" min="10" max="500">
+                        <label for="num-particles-smc">Particles</label>
+                        <input type="number" id="num-particles-smc" value="100" min="20" max="500">
                     </div>
                     <div class="control-group">
-                        <label for="num-timesteps">Timesteps</label>
-                        <input type="number" id="num-timesteps" value="50" min="5" max="200">
+                        <label for="num-timesteps-smc">Timesteps</label>
+                        <input type="number" id="num-timesteps-smc" value="50" min="10" max="200">
                     </div>
                 </div>
-                <div class="row">
-                    <div class="control-group">
-                        <label for="process-noise">Process Noise</label>
-                        <input type="number" id="process-noise" value="1.0" min="0.1" max="5.0" step="0.1">
-                    </div>
-                    <div class="control-group">
-                        <label for="measurement-noise">Meas Noise</label>
-                        <input type="number" id="measurement-noise" value="1.0" min="0.1" max="5.0" step="0.1">
-                    </div>
+                <div class="control-group">
+                    <label for="ess-threshold">ESS Threshold</label>
+                    <input type="number" id="ess-threshold" value="0.5" min="0.1" max="0.9" step="0.1">
                 </div>
             </div>
 
@@ -413,6 +410,7 @@
                         <select id="color-mode">
                             <option value="weight">Weight / Probability</option>
                             <option value="iteration">Iteration</option>
+                            <option value="accepted">Accepted (MCMC)</option>
                         </select>
                     </div>
                     <div class="control-group">
@@ -454,14 +452,14 @@
                     <span class="info-value" id="stat-iterations">-</span>
                 </div>
                 <div class="info-item">
-                    <span class="info-label">Particles/Samples:</span>
+                    <span class="info-label">Particles:</span>
                     <span class="info-value" id="stat-particles">-</span>
                 </div>
-                <div class="info-item" id="stat-resample-row">
+                <div class="info-item" id="stat-resample-row" class="hidden">
                     <span class="info-label">Resamples:</span>
                     <span class="info-value" id="stat-resamples">-</span>
                 </div>
-                <div class="info-item" id="stat-accept-row">
+                <div class="info-item" id="stat-accept-row" class="hidden">
                     <span class="info-label">Accept Rate:</span>
                     <span class="info-value" id="stat-accept-rate">-</span>
                 </div>
@@ -489,15 +487,15 @@
                     <div class="legend-color" style="background: #ef4444;"></div>
                     <span>Low Weight</span>
                 </div>
-                <div class="legend-item" id="legend-accept">
+                <div class="legend-item" id="legend-accept" class="hidden">
                     <div class="legend-color" style="background: #22c55e;"></div>
                     <span>Accepted (MCMC)</span>
                 </div>
-                <div class="legend-item" id="legend-reject">
+                <div class="legend-item" id="legend-reject" class="hidden">
                     <div class="legend-color" style="background: #f97316;"></div>
                     <span>Rejected (MCMC)</span>
                 </div>
-                <div class="legend-item" id="legend-resample">
+                <div class="legend-item" id="legend-resample" class="hidden">
                     <div class="legend-color" style="background: #a855f7;"></div>
                     <span>Resampled (SMC)</span>
                 </div>

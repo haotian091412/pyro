@@ -11,16 +11,48 @@ from flask import Flask, jsonify, request, send_from_directory
 from flask_cors import CORS
 
 from .samplers import (
-    MCMCSampler,
-    SMCSampler,
-    GaussianMixtureModel,
-    SimpleHarmonicModelWrapper,
-    SimpleHarmonicGuide,
+    MetropolisHastingsSampler,
+    SimpleSMC3D,
+    GaussianMixture3D,
+    DoubleWell3D,
 )
-from .reduction import (
-    reduce_sampler_records,
-    generate_target_distribution_grid,
-)
+
+
+def generate_target_distribution(
+    log_prob_fn,
+    bounds: tuple = (-8.0, 8.0),
+    grid_size: int = 25,
+) -> Dict[str, Any]:
+    x = torch.linspace(bounds[0], bounds[1], grid_size)
+    y = torch.linspace(bounds[0], bounds[1], grid_size)
+    z = torch.linspace(bounds[0], bounds[1], grid_size)
+    
+    X, Y, Z = torch.meshgrid(x, y, z, indexing='ij')
+    
+    positions = torch.stack([X.flatten(), Y.flatten(), Z.flatten()], dim=-1)
+    
+    try:
+        log_probs = log_prob_fn(positions)
+        probs = log_probs.exp()
+    except Exception as e:
+        print(f"Error in target distribution: {e}")
+        probs = torch.ones(positions.shape[0])
+    
+    max_prob = probs.max()
+    if max_prob > 0:
+        probs = probs / max_prob
+    
+    threshold = 0.05
+    mask = probs > threshold
+    
+    return {
+        "type": "3d",
+        "positions": positions[mask].numpy().tolist(),
+        "values": probs[mask].numpy().tolist(),
+        "bounds": bounds,
+        "grid_size": grid_size,
+        "threshold": threshold,
+    }
 
 
 def create_app(
@@ -56,36 +88,30 @@ def create_app(
         return jsonify({
             "algorithms": [
                 {
-                    "id": "mcmc_nuts",
-                    "name": "MCMC (NUTS)",
+                    "id": "mcmc_mh",
+                    "name": "MCMC (Metropolis-Hastings)",
                     "type": "mcmc",
-                    "description": "No-U-Turn Sampler for MCMC",
-                },
-                {
-                    "id": "mcmc_hmc",
-                    "name": "MCMC (HMC)",
-                    "type": "mcmc",
-                    "description": "Hamiltonian Monte Carlo",
+                    "description": "Efficient Metropolis-Hastings sampler with multiple particles",
                 },
                 {
                     "id": "smc",
                     "name": "SMC Filter",
                     "type": "smc",
-                    "description": "Sequential Monte Carlo Filtering",
+                    "description": "Sequential Monte Carlo with resampling",
                 },
             ],
             "models": [
                 {
-                    "id": "gmm_10d",
-                    "name": "10D Gaussian Mixture",
-                    "dim": 10,
-                    "description": "3-component Gaussian mixture in 10D space",
+                    "id": "gmm_3d",
+                    "name": "3D Gaussian Mixture (3 modes)",
+                    "dim": 3,
+                    "description": "3-component Gaussian mixture in 3D space",
                 },
                 {
-                    "id": "harmonic_2d",
-                    "name": "2D Harmonic Oscillator",
-                    "dim": 2,
-                    "description": "Simple harmonic oscillator for SMC",
+                    "id": "double_well_3d",
+                    "name": "3D Double Well",
+                    "dim": 3,
+                    "description": "Double-well potential energy function",
                 },
             ],
         })
@@ -95,93 +121,69 @@ def create_app(
         try:
             data = request.get_json() or {}
 
-            model_id = data.get("model", "gmm_10d")
-            num_samples = data.get("num_samples", 200)
-            warmup_steps = data.get("warmup_steps", 100)
-            kernel_type = data.get("kernel", "nuts")
+            model_id = data.get("model", "gmm_3d")
+            num_particles = data.get("num_samples", 50)
+            num_iterations = data.get("warmup_steps", 100) + data.get("num_samples", 50)
+            proposal_scale = data.get("proposal_scale", 0.8)
 
-            if model_id == "gmm_10d":
-                gmm = GaussianMixtureModel(dim=10, num_components=3)
-
-                def model(data=None):
-                    return gmm.model(data)
-
+            if model_id == "double_well_3d":
+                target = DoubleWell3D()
             else:
-                gmm = GaussianMixtureModel(dim=10, num_components=3)
+                target = GaussianMixture3D(num_components=3)
 
-                def model(data=None):
-                    return gmm.model(data)
-
-            from pyro.infer import NUTS, HMC
-
-            if kernel_type == "hmc":
-                kernel = HMC(model)
-            else:
-                kernel = NUTS(model)
-
-            sampler = MCMCSampler(
-                model=model,
-                kernel=kernel,
-                num_samples=num_samples,
-                warmup_steps=warmup_steps,
+            print(f"Running MCMC with {num_particles} particles, {num_iterations} iterations...")
+            
+            sampler = MetropolisHastingsSampler(
+                log_prob_fn=target.log_prob,
+                num_particles=num_particles,
+                num_iterations=num_iterations,
+                proposal_scale=proposal_scale,
             )
 
             sampler.run()
 
             records = [r.to_dict() for r in sampler.records]
 
-            reduced_records, reduction_meta = reduce_sampler_records(
-                records, method="pca"
+            print(f"Generating target distribution...")
+            target_dist = generate_target_distribution(
+                target.log_prob,
+                bounds=(-8.0, 8.0),
+                grid_size=20,
             )
 
-            target_dist = None
-            if model_id == "gmm_10d":
-                all_positions = []
-                for rec in reduced_records:
-                    all_positions.extend(rec["positions_3d"])
-
-                all_positions = torch.tensor(all_positions)
-                if all_positions.shape[0] > 0:
-                    min_val = all_positions.min().item()
-                    max_val = all_positions.max().item()
-                    bounds = (min_val - 1, max_val + 1)
-
-                    def log_prob_3d(x):
-                        try:
-                            reducer = _cache.get("reducer")
-                            if reducer:
-                                x_original = reducer.inverse_transform(x)
-                            else:
-                                x_original = torch.zeros(x.shape[0], 10)
-                                x_original[:, :3] = x
-                            return gmm.log_prob(x_original)
-                        except:
-                            return torch.ones(x.shape[0])
-
-                    target_dist = generate_target_distribution_grid(
-                        log_prob_3d,
-                        bounds=bounds,
-                        grid_size=20,
-                        dim=3,
-                    )
+            total_accepted = 0
+            total_proposals = 0
+            for record in sampler.records[1:]:
+                if record.accepted is not None:
+                    total_accepted += record.accepted.sum().item()
+                    total_proposals += len(record.accepted)
+            
+            accept_rate = total_accepted / total_proposals if total_proposals > 0 else 0
 
             result = {
                 "algorithm": "MCMC",
-                "kernel": kernel_type,
-                "num_samples": num_samples,
-                "warmup_steps": warmup_steps,
-                "records": reduced_records,
-                "reduction": reduction_meta,
+                "kernel": "Metropolis-Hastings",
+                "num_particles": num_particles,
+                "num_iterations": num_iterations,
+                "accept_rate": accept_rate,
+                "records": records,
+                "reduction": {
+                    "method": "none",
+                    "original_dim": 3,
+                    "target_dim": 3,
+                },
                 "target_distribution": target_dist,
             }
 
             _cache["last_result"] = result
-            _cache["records"] = records
-            _cache["gmm"] = gmm
+
+            print(f"MCMC completed. Acceptance rate: {accept_rate:.2%}")
 
             return jsonify(result)
 
         except Exception as e:
+            import traceback
+            traceback.print_exc()
             return jsonify({"error": str(e)}), 500
 
     @app.route("/api/run/smc", methods=["POST"])
@@ -189,67 +191,62 @@ def create_app(
         try:
             data = request.get_json() or {}
 
-            model_id = data.get("model", "harmonic_2d")
+            model_id = data.get("model", "gmm_3d")
             num_particles = data.get("num_particles", 100)
             num_timesteps = data.get("num_timesteps", 50)
             ess_threshold = data.get("ess_threshold", 0.5)
 
-            process_noise = data.get("process_noise", 1.0)
-            measurement_noise = data.get("measurement_noise", 1.0)
+            if model_id == "double_well_3d":
+                target = DoubleWell3D()
+            else:
+                target = GaussianMixture3D(num_components=3)
 
-            model = SimpleHarmonicModelWrapper(
-                process_noise=process_noise,
-                measurement_noise=measurement_noise,
-            )
-            guide = SimpleHarmonicGuide(model)
-
-            initial = torch.tensor([1.0, 0.0])
-
-            observations = []
-            true_state = initial.clone()
-            A = torch.tensor([[0.0, 1.0], [-1.0, 0.0]])
-            B = torch.tensor([3.0, 3.0])
-
-            for t in range(num_timesteps):
-                true_state = (
-                    true_state.matmul(A)
-                    + torch.randn(2) * B * process_noise
-                )
-                obs = true_state[0] + torch.randn(1) * measurement_noise
-                observations.append(obs[0])
-
-            sampler = SMCSampler(
-                model=model,
-                guide=guide,
+            print(f"Running SMC with {num_particles} particles, {num_timesteps} timesteps...")
+            
+            sampler = SimpleSMC3D(
+                log_prob_fn=target.log_prob,
                 num_particles=num_particles,
-                max_plate_nesting=0,
+                num_timesteps=num_timesteps,
                 ess_threshold=ess_threshold,
             )
 
-            sampler.run(initial=initial, observations=observations)
+            sampler.run()
 
             records = [r.to_dict() for r in sampler.records]
 
-            reduced_records, reduction_meta = reduce_sampler_records(
-                records, method="pca"
+            print(f"Generating target distribution...")
+            target_dist = generate_target_distribution(
+                target.log_prob,
+                bounds=(-8.0, 8.0),
+                grid_size=20,
             )
+
+            resample_count = sum(1 for r in sampler.records if r.resampled)
 
             result = {
                 "algorithm": "SMC",
                 "num_particles": num_particles,
                 "num_timesteps": num_timesteps,
                 "ess_threshold": ess_threshold,
-                "records": reduced_records,
-                "reduction": reduction_meta,
-                "target_distribution": None,
+                "resample_count": resample_count,
+                "records": records,
+                "reduction": {
+                    "method": "none",
+                    "original_dim": 3,
+                    "target_dim": 3,
+                },
+                "target_distribution": target_dist,
             }
 
             _cache["last_result"] = result
-            _cache["records"] = records
+
+            print(f"SMC completed. Resamples: {resample_count}")
 
             return jsonify(result)
 
         except Exception as e:
+            import traceback
+            traceback.print_exc()
             return jsonify({"error": str(e)}), 500
 
     @app.route("/api/result", methods=["GET"])
